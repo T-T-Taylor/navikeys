@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import type { Config } from '../src/config.js';
 import { openDb, type Db } from '../src/db/index.js';
 import { createLogger, type Logger } from '../src/logger.js';
+import { FeedbackService } from '../src/services/feedback.js';
 import { InvoiceService } from '../src/services/invoices.js';
 import { Issuer } from '../src/services/issuer.js';
 import { KeyService } from '../src/services/keys.js';
@@ -53,6 +54,9 @@ export function testConfig(overrides: Partial<Config> = {}): Config {
     issuerIntervalMs: 1000,
     reconcileIntervalMs: 60_000,
     contact: 'test@example.invalid',
+    feedbackUrl: null,
+    feedbackToken: null,
+    feedbackTimeoutMs: 10_000,
     publicDir: resolve(process.cwd(), 'public'),
     version: 'test',
     ...overrides,
@@ -71,6 +75,8 @@ export interface Harness {
   issuer: Issuer;
   reconciler: Reconciler;
   limiter: TokenBucket;
+  feedback: FeedbackService;
+  feedbackLimiter: TokenBucket;
   close(): void;
 }
 
@@ -108,6 +114,8 @@ export async function createHarness(
     logger,
   );
   const limiter = new TokenBucket(1000, 1000);
+  const feedback = new FeedbackService(config, logger);
+  const feedbackLimiter = new TokenBucket(1000, 1000);
 
   await mockNavio.start(
     (payment) => {
@@ -133,6 +141,8 @@ export async function createHarness(
     issuer,
     reconciler,
     limiter,
+    feedback,
+    feedbackLimiter,
     close() {
       db.close();
     },

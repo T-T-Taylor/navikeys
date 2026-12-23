@@ -1,6 +1,7 @@
 import type { Config } from './config.js';
 import type { Db } from './db/index.js';
 import type { Logger } from './logger.js';
+import type { FeedbackService } from './services/feedback.js';
 import type { InvoiceService } from './services/invoices.js';
 import type { Issuer } from './services/issuer.js';
 import type { KeyService } from './services/keys.js';
@@ -28,6 +29,8 @@ export interface AppContext {
   issuer: Issuer;
   reconciler: Reconciler;
   limiter: TokenBucket;
+  feedback: FeedbackService;
+  feedbackLimiter: TokenBucket;
   mockNavio?: MockNavioWallet;
   mockVenice?: MockVeniceAdmin;
 }

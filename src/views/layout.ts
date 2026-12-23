@@ -51,6 +51,7 @@ export function layout(options: LayoutOptions): string {
     <nav>
       <a href="/terms">terms</a>
       <a href="/privacy">privacy</a>
+      <a href="/feedback">feedback</a>
     </nav>
   </header>
   <main>

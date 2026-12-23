@@ -84,12 +84,23 @@ records them), safer wallet database imports, encrypted seed storage and
 lock hardening, and blinding-key and swap-safety fixes.
 
 For the shop's watch-only audit wallet the sync hash verification is the
-directly relevant fix. The upgrade was verified with typecheck, 58/58 tests
+directly relevant fix. The upgrade was verified with typecheck, 61/61 tests
 (including fixed core/legacy derivation vectors), native binding checks, a
 schema migration of a copy of the 0.4.0 canary wallet database, and background
 sync against the local ElectrumX. Existing audit-key wallets keep their
 derivation and data; new wallets use navio-core's `core` derivation, and
 mnemonics created by 0.4.0 need `--derivation legacy`.
+
+## Feedback relay — 0.1.2
+
+An optional `/feedback` form was added for the 0.1.2 release. It accepts a
+message (up to 4000 characters) and optional reply contact (up to 200
+characters), rejects cross-site POSTs through the existing origin check, uses
+a global token-bucket limit plus a honeypot, and forwards the message as JSON
+with a Bearer token through Tor to the operator's monitoring dashboard. The
+shop store never writes feedback messages to its database or logs their text;
+the body is dropped after the outbound request. It is disabled unless both
+`FEEDBACK_URL` and `FEEDBACK_TOKEN` are configured.
 
 ## Out of scope / not independently verified
 

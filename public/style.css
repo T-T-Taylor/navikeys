@@ -395,6 +395,57 @@ footer {
   color: var(--dim);
 }
 
+.feedback-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  margin-top: 1rem;
+}
+
+.feedback-form label {
+  margin-top: 0.5rem;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.feedback-form textarea,
+.feedback-form input[type="text"] {
+  width: 100%;
+  max-width: 640px;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #0a0c0f;
+  color: var(--text);
+  font-family: var(--sans);
+  font-size: 0.95rem;
+}
+
+.feedback-form textarea {
+  min-height: 9rem;
+  resize: vertical;
+  line-height: 1.45;
+}
+
+.feedback-form textarea:focus,
+.feedback-form input[type="text"]:focus {
+  outline: none;
+  border-color: var(--muted);
+}
+
+.feedback-form .btn {
+  align-self: flex-start;
+  margin-top: 0.6rem;
+}
+
+.feedback-form .hp {
+  position: absolute;
+  left: -9999px;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+
 .grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));

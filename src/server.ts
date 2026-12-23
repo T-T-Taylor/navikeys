@@ -4,6 +4,7 @@ import { loadConfig } from './config.js';
 import type { AppContext } from './context.js';
 import { openDb } from './db/index.js';
 import { createLogger } from './logger.js';
+import { FeedbackService } from './services/feedback.js';
 import { InvoiceService } from './services/invoices.js';
 import { Issuer } from './services/issuer.js';
 import { KeyService } from './services/keys.js';
@@ -53,6 +54,8 @@ async function main(): Promise<void> {
     logger,
   );
   const limiter = new TokenBucket(5, 20);
+  const feedback = new FeedbackService(config, logger);
+  const feedbackLimiter = new TokenBucket(5, 20);
 
   await navio.init();
   await navio.watchSubaddresses(invoices.allSubaddresses());
@@ -80,6 +83,8 @@ async function main(): Promise<void> {
     issuer,
     reconciler,
     limiter,
+    feedback,
+    feedbackLimiter,
     mockNavio,
     mockVenice,
   };

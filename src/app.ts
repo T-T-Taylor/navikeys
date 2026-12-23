@@ -9,6 +9,7 @@ import Fastify, {
 } from 'fastify';
 import type { AppContext } from './context.js';
 import { registerDevRoutes } from './routes/dev.js';
+import { registerFeedbackRoutes } from './routes/feedback.js';
 import { registerHealthRoutes } from './routes/health.js';
 import { registerHomeRoutes } from './routes/home.js';
 import { registerInvoiceRoutes } from './routes/invoices.js';
@@ -130,6 +131,7 @@ export async function buildApp(ctx: AppContext): Promise<FastifyInstance> {
   await registerHomeRoutes(app, ctx);
   await registerInvoiceRoutes(app, ctx);
   await registerDocumentRoutes(app, ctx);
+  await registerFeedbackRoutes(app, ctx);
   await registerHealthRoutes(app, ctx);
   await registerDevRoutes(app, ctx);
 

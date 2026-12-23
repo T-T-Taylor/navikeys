@@ -3,9 +3,13 @@ import test from 'node:test';
 import { buildApp } from '../src/app.js';
 import type { Config } from '../src/config.js';
 import type { AppContext } from '../src/context.js';
+import { FeedbackService } from '../src/services/feedback.js';
 import { createHarness } from './helpers.js';
 
-async function setup(overrides: Partial<Config> = {}) {
+async function setup(
+  overrides: Partial<Config> = {},
+  options: { feedbackFetch?: typeof fetch } = {},
+) {
   const h = await createHarness(overrides);
   const ctx: AppContext = {
     config: h.config,
@@ -19,6 +23,10 @@ async function setup(overrides: Partial<Config> = {}) {
     issuer: h.issuer,
     reconciler: h.reconciler,
     limiter: h.limiter,
+    feedback: options.feedbackFetch
+      ? new FeedbackService(h.config, h.logger, options.feedbackFetch)
+      : h.feedback,
+    feedbackLimiter: h.feedbackLimiter,
     mockNavio: h.mockNavio,
     mockVenice: h.mockVenice,
   };
@@ -462,6 +470,134 @@ test('healthz returns 503 when the live watcher is not ready', async () => {
     };
     assert.equal(body.ok, false);
     assert.equal(body.navio?.lastError, 'watcher offline');
+  } finally {
+    await app.close();
+    h.close();
+  }
+});
+
+test('feedback form is unavailable when no relay is configured', async () => {
+  const { h, app } = await setup();
+  try {
+    const page = await app.inject({ method: 'GET', url: '/feedback' });
+    assert.equal(page.statusCode, 200);
+    assert.match(page.body, /Feedback is not available right now/);
+    const post = await app.inject({
+      method: 'POST',
+      url: '/feedback',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      payload: 'message=hello',
+    });
+    assert.equal(post.statusCode, 503);
+  } finally {
+    await app.close();
+    h.close();
+  }
+});
+
+test('feedback form forwards messages with the relay token and stores nothing', async () => {
+  let capturedUrl = '';
+  let capturedInit: RequestInit | undefined;
+  const { h, app } = await setup(
+    {
+      feedbackUrl: 'http://monitor.onion/feedback',
+      feedbackToken: 'feedback-secret',
+    },
+    {
+      feedbackFetch: async (url, init) => {
+        capturedUrl = String(url);
+        capturedInit = init;
+        return new Response('{"ok":true}', { status: 201 });
+      },
+    },
+  );
+  try {
+    const page = await app.inject({ method: 'GET', url: '/feedback' });
+    assert.equal(page.statusCode, 200);
+    assert.match(page.body, /Send feedback/);
+    assert.match(page.body, /action="\/feedback"/);
+    assert.match(page.body, /name="website"/);
+
+    const sent = await app.inject({
+      method: 'POST',
+      url: '/feedback',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      payload: 'message=hello+there&contact=me%40example.invalid',
+    });
+    assert.equal(sent.statusCode, 303);
+    assert.equal(sent.headers.location, '/feedback?sent=1');
+    assert.equal(capturedUrl, 'http://monitor.onion/feedback');
+    assert.equal(capturedInit?.method, 'POST');
+    const headers = new Headers(capturedInit?.headers);
+    assert.equal(headers.get('authorization'), 'Bearer feedback-secret');
+    assert.equal(headers.get('content-type'), 'application/json');
+    assert.deepEqual(JSON.parse(String(capturedInit?.body)), {
+      message: 'hello there',
+      contact: 'me@example.invalid',
+    });
+
+    const thanks = await app.inject({
+      method: 'GET',
+      url: '/feedback?sent=1',
+    });
+    assert.equal(thanks.statusCode, 200);
+    assert.match(thanks.body, /feedback was sent/);
+
+    const privacy = await app.inject({ method: 'GET', url: '/privacy' });
+    assert.match(privacy.body, /Feedback messages sent through this site/);
+  } finally {
+    await app.close();
+    h.close();
+  }
+});
+
+test('feedback validation, honeypot, and relay failures are handled safely', async () => {
+  let calls = 0;
+  let fail = false;
+  const { h, app } = await setup(
+    {
+      feedbackUrl: 'http://monitor.onion/feedback',
+      feedbackToken: 'feedback-secret',
+    },
+    {
+      feedbackFetch: async () => {
+        calls += 1;
+        if (fail) throw new Error('relay unreachable');
+        return new Response('{"ok":true}', { status: 201 });
+      },
+    },
+  );
+  try {
+    const empty = await app.inject({
+      method: 'POST',
+      url: '/feedback',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      payload: 'message=+++',
+    });
+    assert.equal(empty.statusCode, 400);
+    assert.equal(calls, 0);
+
+    const honeypot = await app.inject({
+      method: 'POST',
+      url: '/feedback',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      payload: 'message=spam&website=https://spam.example',
+    });
+    assert.equal(honeypot.statusCode, 303);
+    assert.equal(calls, 0);
+
+    fail = true;
+    const failed = await app.inject({
+      method: 'POST',
+      url: '/feedback',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      payload: 'message=keep+this+text&contact=return%40example.invalid',
+    });
+    assert.equal(failed.statusCode, 503);
+    assert.match(failed.body, /Could not send feedback right now/);
+    assert.match(failed.body, /keep this text/);
+    assert.match(failed.body, /return@example.invalid/);
+    assert.equal(calls, 1);
   } finally {
     await app.close();
     h.close();

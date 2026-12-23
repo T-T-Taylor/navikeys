@@ -144,6 +144,9 @@ Important variables:
 | `VENICE_ADMIN_KEY` | Admin key that can create and revoke inference keys. |
 | `BASE_URL` | Public `.onion` URL, logged at startup. |
 | `CONTACT` | Optional contact string on the terms/privacy pages. |
+| `FEEDBACK_URL` | Optional operator feedback relay URL (e.g. `http://<monitor>.onion/feedback`). |
+| `FEEDBACK_TOKEN` | Bearer token for the feedback relay; required with `FEEDBACK_URL`. |
+| `FEEDBACK_TIMEOUT_MS` | Feedback relay timeout (default 10000; Tor latency is higher). |
 | `PRICE_FETCH_TIMEOUT_MS` | Hyperliquid request timeout (default 5000; use 15000 with Tor egress). |
 
 For the full home-server production runbook (Debian 13, LUKS, dropbear-initramfs
@@ -538,6 +541,9 @@ Do not enable verbose request logging on a public hidden service.
 - **Encrypted secrets.** Key secrets are sealed with AES-256-GCM under
   `MASTER_KEY`, revealed once, then deleted from the database.
 - **No prompts.** The server is not in the inference path.
+- **Feedback relay (optional).** Messages from `/feedback` are validated,
+  rate-limited, and forwarded through Tor to the operator's dashboard. The
+  shop does not store feedback bodies or log their contents.
 - **Same-origin POST checks.** Browser POSTs with a cross-site `Origin` or
   `Sec-Fetch-Site` are rejected. There are no cookies or sessions.
 - **Tor.** Keep the Node port on loopback, keep the host patched, and do not add

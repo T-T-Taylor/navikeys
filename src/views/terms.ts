@@ -3,6 +3,12 @@ import { formatBpsPercent } from '../lib/time.js';
 import { escapeHtml, layout } from './layout.js';
 
 export function renderTerms(config: Config): string {
+  const feedback = Boolean(config.feedbackUrl && config.feedbackToken);
+  const contactChannel = config.contact
+    ? `at ${escapeHtml(config.contact)}${feedback ? ' or through the <a href="/feedback">feedback form</a>' : ''}`
+    : feedback
+      ? 'through the <a href="/feedback">feedback form</a>'
+      : 'through the channel where you found this service';
   return layout({
     title: 'Terms',
     contact: config.contact,
@@ -59,7 +65,7 @@ export function renderTerms(config: Config): string {
       </ul>
       <p class="muted">
         This page is a plain-language summary, not legal advice. The operator can
-        be contacted${config.contact ? ` at ${escapeHtml(config.contact)}` : ' through the channel where you found this service'}.
+        be contacted ${contactChannel}.
       </p>
     </section>
     `,
@@ -67,6 +73,7 @@ export function renderTerms(config: Config): string {
 }
 
 export function renderPrivacy(config: Config): string {
+  const feedback = Boolean(config.feedbackUrl && config.feedbackToken);
   return layout({
     title: 'Privacy',
     contact: config.contact,
@@ -95,6 +102,7 @@ export function renderPrivacy(config: Config): string {
         <li>Your IP address, user agent, or any request log tied to you.</li>
         <li>Your prompts, completions, model choices, or token counts.</li>
         <li>Your name, email, or wallet identity.</li>
+        ${feedback ? '<li>Feedback messages sent through this site; they are forwarded to the operator\'s dashboard.</li>' : ''}
       </ul>
       <h2>Leaks to be aware of</h2>
       <ul>
@@ -114,10 +122,11 @@ export function renderPrivacy(config: Config): string {
         <li>
           If you reveal the key on a compromised device, the key is compromised.
         </li>
+        ${feedback ? '<li>If you send feedback, the message and any reply contact you include are stored on the operator\'s monitoring machine. Do not include secrets.</li>' : ''}
       </ul>
       <p class="muted">
         Tor is recommended. JavaScript is minimal and local; the page loads no
-        third-party assets. Questions: ${config.contact ? escapeHtml(config.contact) : 'contact the operator'}.
+        third-party assets. Questions: ${config.contact ? escapeHtml(config.contact) : feedback ? '<a href="/feedback">feedback form</a>' : 'contact the operator'}.
       </p>
     </section>
     `,

@@ -82,6 +82,15 @@ const schema = z.object({
   RECONCILE_INTERVAL_MS: z.coerce.number().int().min(10_000).default(900_000),
 
   CONTACT: z.string().default(''),
+  // Optional feedback relay (POST JSON with Bearer token, via Tor in prod).
+  FEEDBACK_URL: z.string().default(''),
+  FEEDBACK_TOKEN: z.string().default(''),
+  FEEDBACK_TIMEOUT_MS: z.coerce
+    .number()
+    .int()
+    .min(1000)
+    .max(60_000)
+    .default(10_000),
 });
 
 export type ElectrumConfig = {
@@ -130,6 +139,9 @@ export interface Config {
   issuerIntervalMs: number;
   reconcileIntervalMs: number;
   contact: string;
+  feedbackUrl: string | null;
+  feedbackToken: string | null;
+  feedbackTimeoutMs: number;
   publicDir: string;
   version: string;
 }
@@ -207,6 +219,26 @@ export function loadConfig(): Config {
     );
   }
 
+  const feedbackUrl = env.FEEDBACK_URL.trim();
+  if (feedbackUrl) {
+    let parsedUrl: URL;
+    try {
+      parsedUrl = new URL(feedbackUrl);
+    } catch {
+      throw new Error('FEEDBACK_URL must be a valid URL');
+    }
+    if (parsedUrl.protocol !== 'http:' && parsedUrl.protocol !== 'https:') {
+      throw new Error('FEEDBACK_URL must be an http:// or https:// URL');
+    }
+  }
+  const feedbackToken = env.FEEDBACK_TOKEN.trim();
+  if (feedbackUrl && !feedbackToken) {
+    throw new Error('FEEDBACK_TOKEN is required when FEEDBACK_URL is set');
+  }
+  if (feedbackToken && !feedbackUrl) {
+    throw new Error('FEEDBACK_URL is required when FEEDBACK_TOKEN is set');
+  }
+
   let masterKey: Buffer;
   if (env.MASTER_KEY) {
     masterKey = parseMasterKey(env.MASTER_KEY);
@@ -265,8 +297,11 @@ export function loadConfig(): Config {
     issuerIntervalMs: env.ISSUER_INTERVAL_MS,
     reconcileIntervalMs: env.RECONCILE_INTERVAL_MS,
     contact: env.CONTACT,
+    feedbackUrl: feedbackUrl ? feedbackUrl.replace(/\/+$/, '') : null,
+    feedbackToken: feedbackToken || null,
+    feedbackTimeoutMs: env.FEEDBACK_TIMEOUT_MS,
     publicDir: resolve(process.cwd(), 'public'),
-    version: '0.1.1',
+    version: '0.1.2',
   };
 
   ensureRuntimeDirs(config);
