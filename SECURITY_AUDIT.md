@@ -74,6 +74,23 @@ documented reorg-after-issuance behavior.
   passed), Tor-only outbound traffic for the shop, hourly encrypted backups
   with verified restore, and reboot/LUKS/dropbear recovery tested.
 
+## Dependency update — navio-sdk 0.6.0
+
+The initial review pinned `navio-sdk` 0.4.0. It was upgraded to 0.6.0 on
+2026-12-23 after comparing with the current Navio projects. The 0.5.0 release
+added, among other fixes, Electrum sync hash verification (the server's
+transaction/output bytes must hash to the expected ids before the wallet
+records them), safer wallet database imports, encrypted seed storage and
+lock hardening, and blinding-key and swap-safety fixes.
+
+For the shop's watch-only audit wallet the sync hash verification is the
+directly relevant fix. The upgrade was verified with typecheck, 58/58 tests
+(including fixed core/legacy derivation vectors), native binding checks, a
+schema migration of a copy of the 0.4.0 canary wallet database, and background
+sync against the local ElectrumX. Existing audit-key wallets keep their
+derivation and data; new wallets use navio-core's `core` derivation, and
+mnemonics created by 0.4.0 need `--derivation legacy`.
+
 ## Out of scope / not independently verified
 
 - Independent third-party penetration test or code audit.

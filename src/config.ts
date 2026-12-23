@@ -266,7 +266,7 @@ export function loadConfig(): Config {
     reconcileIntervalMs: env.RECONCILE_INTERVAL_MS,
     contact: env.CONTACT,
     publicDir: resolve(process.cwd(), 'public'),
-    version: '0.1.0',
+    version: '0.1.1',
   };
 
   ensureRuntimeDirs(config);

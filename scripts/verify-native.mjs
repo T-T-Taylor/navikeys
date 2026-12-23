@@ -105,8 +105,10 @@ await checkAsync('navio-sdk', async () => {
   const { KeyManager } = require('navio-sdk');
   if (!KeyManager) throw new Error('KeyManager is missing');
   const manager = new KeyManager();
-  const mnemonic = manager.generateNewMnemonic(128);
-  if (typeof mnemonic !== 'string' || mnemonic.split(' ').length !== 12) {
+  // navio-sdk 0.5+ defaults to navio-core's derivation, which requires a
+  // 24-word mnemonic (12-word phrases only work with derivation 'legacy').
+  const mnemonic = manager.generateNewMnemonic(256);
+  if (typeof mnemonic !== 'string' || mnemonic.split(' ').length !== 24) {
     throw new Error('mnemonic generation failed');
   }
   manager.setHDSeedFromMnemonic(mnemonic);

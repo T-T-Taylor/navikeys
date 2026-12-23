@@ -396,6 +396,12 @@ npm run make-wallet -- --height <tip> --out wallet-backup.json
 ```
 
   This prints the 24-word spending mnemonic (never put it on the server).
+  New wallets use the navio-core-compatible `core` derivation and store
+  `derivation` in the JSON. The existing v0.1.0 production wallet was created
+  with `navio-sdk` 0.4.0's `legacy` derivation; re-derive it with
+  `--derivation legacy` and confirm `address0` and `auditKey` match the offline
+  backup. `navio-core` cannot restore that legacy phrase as a mnemonic; if you
+  ever need to sweep with `navio-core`, import its legacy master seed instead.
   Back up `wallet-backup.json` offline in two safe places and verify you can
   restore from it. Copy **only** the audit key and creation height to the
   server.
@@ -560,9 +566,9 @@ sudo journalctl -u smartd -n 20
   unattended only up to the unlock prompt.
 - [ ] Tor shows both onions; admin onion rejects clients without the key.
 - [ ] `naviod` synced through Tor; `electrumx` caught up on loopback.
-- [ ] Production wallet generated offline, mnemonic backed up and restore
-  verified; server has only the audit key; spending key never touched the
-  server.
+- [ ] Production wallet generated offline, mnemonic, derivation and creation
+  height backed up and restore verified; server has only the audit key;
+  spending key never touched the server.
 - [ ] Fresh `MASTER_KEY` generated for production. Venice admin key: operator
   decision is to keep the current canary Admin key; rotate it if compromised.
 - [ ] `/healthz` 200 with `ok: true`, mode `live`, fresh price source;
@@ -591,7 +597,10 @@ sudo journalctl -u smartd -n 20
   exhausted.
 - **App upgrade:** pull/build as `navsvc`, run tests, `systemctl restart
   navikeys`; back up the DB first if the release changes the schema. Read the
-  release notes for migrations.
+  release notes for migrations. Upgrading from navikeys 0.1.0 to the
+  `navio-sdk` 0.6.0 build migrates `navio-wallet.db` on first open (schema
+  upgrade, new tables, `secure_delete`); back up both SQLite databases first
+  and verify `/healthz`, chain sync, and existing invoices afterward.
 - **Tor or ElectrumX down:** the shop returns 503 when not ready; invoices
   already paid are reconciled from chain data when RPC returns. Do not bypass
   Tor to "fix" price fetches unless you consciously accept the IP leak.

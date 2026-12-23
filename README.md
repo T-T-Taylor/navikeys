@@ -177,15 +177,33 @@ It prints:
 - the 160-hex audit key (safe to give the shop)
 - the first address
 - the creation height
+- the derivation (`core` or `legacy`)
+
+New wallets use 24 words and `navio-sdk` 0.6.0's navio-core-compatible `core`
+derivation. Wallets created by `navio-sdk` 0.4.0 or earlier (including the
+v0.1.0 production wallet) used the old `legacy` derivation; to re-derive one of
+those mnemonics with `make-wallet`, pass `--derivation legacy` or you will get a
+different address and audit key:
+
+```bash
+npm run make-wallet -- --height <creation-height> \
+  --mnemonic-file mnemonic.txt --derivation legacy --out restored.json
+```
 
 Put only the audit key and creation height in the shop's env. The audit wallet
 can derive every subaddress used by the shop, see incoming amounts, and detect
 payments. It cannot spend.
 
-Keep the mnemonic, passphrase if any, and creation height backed up together. To
-sweep funds, restore the mnemonic in a spending wallet (for example `navio-cli`)
-and send to cold storage. A restored spending wallet may need its subaddress pool
-advanced to the highest index the shop has used before it sees older outputs.
+Keep the mnemonic, derivation, passphrase if any, and creation height backed up
+together. To sweep funds, restore the wallet in a spending wallet and send to
+cold storage. New `core` wallets can be restored in `navio-core` /
+`navio-electrum` from their mnemonic. The existing v0.1.0 wallet used the old
+`legacy` derivation, which `navio-core` cannot read as a mnemonic; import its
+master seed instead (`KeyManager.getMasterSeedHex()` after
+`setHDSeedFromMnemonic(mnemonic, { derivation: 'legacy' })`, then
+`createwallet` with `blsct=true` and that seed). A restored spending wallet may
+need its subaddress pool advanced to the highest index the shop has used before
+it sees older outputs.
 
 ### Why the shop tracks subaddress indices itself
 
@@ -482,7 +500,7 @@ Back up:
 
 - the SQLite database (`DB_PATH`) — contains invoices and encrypted secrets
 - `MASTER_KEY` — separately, ideally in a password manager or sealed backup
-- the Navio mnemonic and creation height — offline
+- the Navio mnemonic, derivation, and creation height — offline
 - the `.onion` hostname/private key if you want to keep the same address
 
 Use SQLite's backup command or stop the service for a consistent copy:
@@ -515,7 +533,8 @@ Do not enable verbose request logging on a public hidden service.
 ## Security model
 
 - **Audit wallet only.** The server can see payments but cannot spend. The
-  mnemonic never touches the shop host.
+  mnemonic never touches the shop host. `navio-sdk` 0.6.0 verifies Electrum
+  transaction and output data against their hashes during sync.
 - **Encrypted secrets.** Key secrets are sealed with AES-256-GCM under
   `MASTER_KEY`, revealed once, then deleted from the database.
 - **No prompts.** The server is not in the inference path.

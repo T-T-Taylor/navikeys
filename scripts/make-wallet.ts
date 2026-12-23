@@ -9,12 +9,18 @@
  *   tsx scripts/make-wallet.ts --height 123456 --out wallet-backup.json
  *
  * The audit key can see every payment to the wallet but cannot spend it.
+ *
+ * New wallets use the navio-core-compatible 'core' derivation and must have 24
+ * words. Wallets created by navio-sdk 0.4.0 or earlier (navikeys v0.1.0) need
+ * --derivation legacy when re-derived from their mnemonic; the server's
+ * watch-only database is unaffected.
  */
 
 import { chmodSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { loadEnvFile } from 'node:process';
+import type { MnemonicDerivation } from 'navio-sdk';
 
 // See src/services/navio.ts: the SDK's ESM bundle cannot load its bundled
 // better-sqlite3 under Node's ESM loader; the CommonJS build works.
@@ -33,6 +39,7 @@ interface Options {
   height: number | null;
   network: Network;
   words: 12 | 15 | 18 | 21 | 24;
+  derivation: MnemonicDerivation;
   out: string | null;
   force: boolean;
   mnemonicFile: string | null;
@@ -46,10 +53,15 @@ function usage(): never {
       'Options:',
       '  --height <n>          Chain tip when the wallet is created (required)',
       '  --network <name>      mainnet (default), testnet, signet, regtest',
-      '  --words <12|15|18|21|24>  Mnemonic length for a new wallet (default 24)',
+      '  --words <24|21|18|15|12>  Mnemonic length for a new wallet (default 24)',
+      '  --derivation <core|legacy>  Mnemonic derivation (default core)',
       '  --mnemonic-file <p>   Re-derive from an existing mnemonic file',
       '  --out <path>          Write a JSON wallet backup with mode 0600',
       '  --force               Overwrite --out if it exists',
+      '',
+      'New wallets use the navio-core-compatible core derivation and must be',
+      '24 words. Wallets created by navio-sdk 0.4.0 or earlier (navikeys v0.1.0)',
+      'need --derivation legacy when restored from their mnemonic.',
       '',
       'Environment: NAVIO_CREATION_HEIGHT is used when --height is omitted.',
       'The mnemonic is the spend key. Keep it offline.',
@@ -63,6 +75,7 @@ function parseOptions(argv: string[]): Options {
     height: null,
     network: 'mainnet',
     words: 24,
+    derivation: 'core',
     out: null,
     force: false,
     mnemonicFile: null,
@@ -93,6 +106,12 @@ function parseOptions(argv: string[]): Options {
         const value = Number.parseInt(next(), 10);
         if (![12, 15, 18, 21, 24].includes(value)) usage();
         options.words = value as Options['words'];
+        break;
+      }
+      case '--derivation': {
+        const value = next();
+        if (value !== 'core' && value !== 'legacy') usage();
+        options.derivation = value;
         break;
       }
       case '--out':
@@ -149,6 +168,13 @@ if (options.mnemonicFile) {
     process.exit(1);
   }
 } else {
+  if (options.derivation === 'core' && options.words !== 24) {
+    console.error(
+      "New wallets with the 'core' derivation require 24 words (--words 24).\n" +
+        "Use --derivation legacy only for old navio-sdk 0.4.0 wallets.",
+    );
+    process.exit(1);
+  }
   const strengths = {
     12: 128,
     15: 160,
@@ -161,7 +187,15 @@ if (options.mnemonicFile) {
 }
 
 const manager = new KeyManager();
-manager.setHDSeedFromMnemonic(mnemonic);
+try {
+  manager.setHDSeedFromMnemonic(mnemonic, { derivation: options.derivation });
+} catch (error) {
+  console.error(
+    `Could not derive a ${options.derivation} wallet from the mnemonic: ` +
+      (error instanceof Error ? error.message : String(error)),
+  );
+  process.exit(1);
+}
 const auditKey = manager.getAuditKeyHex();
 const address0 = manager.getSubAddressBech32m(
   { account: 0, address: 0 },
@@ -179,6 +213,7 @@ if (options.out) {
       'This file contains the spending key. Keep it offline. Never copy it to the shop host.',
     createdAt: new Date().toISOString(),
     network: options.network,
+    derivation: options.derivation,
     creationHeight: options.height,
     mnemonic,
     auditKey,
@@ -192,6 +227,7 @@ const lines = [
   'Navio wallet created.',
   '',
   `Network:          ${options.network}`,
+  `Derivation:       ${options.derivation}`,
   `Creation height:  ${options.height}`,
   `First address:    ${address0}`,
   '',
@@ -210,9 +246,25 @@ if (generated) {
 
 lines.push(
   'The audit key can see incoming payments to every subaddress, but it cannot spend.',
-  'Back up the mnemonic and creation height together. Without both, the wallet',
-  'cannot be restored or swept.',
+  'Back up the mnemonic, derivation and creation height together. Without',
+  'all three, the wallet cannot be restored or swept.',
 );
+
+if (options.derivation === 'legacy') {
+  lines.push(
+    '',
+    "This wallet uses the navio-sdk 0.4.0 'legacy' derivation. Pass",
+    "--derivation legacy when re-deriving it with scripts/make-wallet.ts.",
+    'navio-core cannot restore this phrase as a mnemonic; import the legacy',
+    'master seed (KeyManager.getMasterSeedHex()) if using navio-core to sweep.',
+  );
+} else {
+  lines.push(
+    '',
+    "This wallet uses navio-core's 'core' derivation; navio-core and",
+    "navio-electrum can restore it from this mnemonic.",
+  );
+}
 
 if (options.out) {
   lines.push('', `Wallet backup written to ${resolve(options.out)} (mode 0600).`);
