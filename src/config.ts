@@ -301,7 +301,7 @@ export function loadConfig(): Config {
     feedbackToken: feedbackToken || null,
     feedbackTimeoutMs: env.FEEDBACK_TIMEOUT_MS,
     publicDir: resolve(process.cwd(), 'public'),
-    version: '0.1.2',
+    version: '0.1.3',
   };
 
   ensureRuntimeDirs(config);

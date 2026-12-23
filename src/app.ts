@@ -42,7 +42,9 @@ export async function buildApp(ctx: AppContext): Promise<FastifyInstance> {
     // Fastify's logger contract is narrower than pino's; the instance is compatible.
     loggerInstance: ctx.logger as unknown as FastifyBaseLogger,
     logController: new LogController({ disableRequestLogging: true }),
-    bodyLimit: 4096,
+    // Feedback messages may be up to 4000 characters and form encoding can
+    // expand newlines/non-ASCII bytes beyond 4096.
+    bodyLimit: 32_768,
     trustProxy: false,
     requestTimeout: 30_000,
   });

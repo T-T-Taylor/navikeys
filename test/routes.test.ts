@@ -554,20 +554,32 @@ test('feedback form forwards messages with the relay token and stores nothing', 
 test('feedback validation, honeypot, and relay failures are handled safely', async () => {
   let calls = 0;
   let fail = false;
+  let lastMessage = '';
   const { h, app } = await setup(
     {
       feedbackUrl: 'http://monitor.onion/feedback',
       feedbackToken: 'feedback-secret',
     },
     {
-      feedbackFetch: async () => {
+      feedbackFetch: async (_url, init) => {
         calls += 1;
         if (fail) throw new Error('relay unreachable');
+        lastMessage = JSON.parse(String(init?.body)).message;
         return new Response('{"ok":true}', { status: 201 });
       },
     },
   );
   try {
+    const longMessage = `${'line\n'.repeat(799)}end!!`;
+    const long = await app.inject({
+      method: 'POST',
+      url: '/feedback',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      payload: `message=${encodeURIComponent(longMessage)}`,
+    });
+    assert.equal(long.statusCode, 303);
+    assert.equal(lastMessage.length, 4000);
+
     const empty = await app.inject({
       method: 'POST',
       url: '/feedback',
@@ -575,7 +587,7 @@ test('feedback validation, honeypot, and relay failures are handled safely', asy
       payload: 'message=+++',
     });
     assert.equal(empty.statusCode, 400);
-    assert.equal(calls, 0);
+    assert.equal(calls, 1);
 
     const honeypot = await app.inject({
       method: 'POST',
@@ -584,7 +596,7 @@ test('feedback validation, honeypot, and relay failures are handled safely', asy
       payload: 'message=spam&website=https://spam.example',
     });
     assert.equal(honeypot.statusCode, 303);
-    assert.equal(calls, 0);
+    assert.equal(calls, 1);
 
     fail = true;
     const failed = await app.inject({
@@ -597,7 +609,7 @@ test('feedback validation, honeypot, and relay failures are handled safely', asy
     assert.match(failed.body, /Could not send feedback right now/);
     assert.match(failed.body, /keep this text/);
     assert.match(failed.body, /return@example.invalid/);
-    assert.equal(calls, 1);
+    assert.equal(calls, 2);
   } finally {
     await app.close();
     h.close();
