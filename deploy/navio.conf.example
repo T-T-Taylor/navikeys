@@ -1,0 +1,32 @@
+# /etc/navio/navio.conf  --  mode 0640, owner root:navio
+#
+# Mainnet naviod for navikeys. Replace rpcpassword with a long random value
+# (openssl rand -hex 32) and use the same value in
+# /etc/electrumx/electrumx.env. Never commit the real file.
+
+server=1
+daemon=0
+disablewallet=1
+txindex=1
+
+# JSON-RPC: loopback only.
+rpcbind=127.0.0.1
+rpcallowip=127.0.0.1
+rpcport=48471
+rpcuser=navio_rpc
+rpcpassword=REPLACE_WITH_LONG_RANDOM_PASSWORD
+
+# Route all P2P and DNS seed traffic through local Tor. Outbound-only:
+# no inbound P2P listener and no separate onion service for the node.
+proxy=127.0.0.1:9050
+listen=0
+listenonion=0
+maxconnections=16
+
+# Keep memory modest on a small home server.
+dbcache=512
+maxmempool=128
+
+# Encrypt P2P to peers that support BIP324; no wallet or P2P messaging needed.
+v2transport=1
+p2pmsg=0

@@ -1,0 +1,28 @@
+services:
+  app:
+    build: .
+    image: navikeys:local
+    container_name: navikeys
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      BIND: 0.0.0.0
+      PORT: "3000"
+      DB_PATH: /app/data/navikeys.db
+      NAVIO_WALLET_DB_PATH: /app/data/navio-wallet.db
+    ports:
+      # Keep the app on loopback. Tor forwards the .onion to this port.
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - navikeys-data:/app/data
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+volumes:
+  navikeys-data:

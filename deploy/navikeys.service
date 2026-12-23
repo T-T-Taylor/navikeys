@@ -1,0 +1,47 @@
+[Unit]
+Description=navikeys Tor storefront
+Documentation=file:/opt/navikeys/README.md
+After=network-online.target tor.service electrumx.service
+Wants=network-online.target tor.service electrumx.service
+
+[Service]
+Type=simple
+User=navsvc
+Group=navsvc
+WorkingDirectory=/opt/navikeys
+Environment=NODE_ENV=production
+EnvironmentFile=/etc/navikeys/navikeys.env
+ExecStart=/usr/bin/node dist/src/server.js
+Restart=always
+RestartSec=5
+TimeoutStopSec=30
+KillSignal=SIGTERM
+
+# Runtime state. The service can write only here (and to its own journal).
+StateDirectory=navikeys
+StateDirectoryMode=0700
+UMask=0077
+
+# Hardening. Adjust DatabaseDirectory/ReadWritePaths if you move DB_PATH.
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectClock=true
+ProtectHostname=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=true
+LockPersonality=true
+RemoveIPC=true
+CapabilityBoundingSet=
+AmbientCapabilities=
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+LimitNOFILE=65535
+
+[Install]
+WantedBy=multi-user.target

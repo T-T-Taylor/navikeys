@@ -1,0 +1,25 @@
+[Unit]
+Description=navikeys local health check and push heartbeat
+After=navikeys.service tor.service
+Wants=tor.service
+
+[Service]
+Type=oneshot
+DynamicUser=yes
+EnvironmentFile=-/etc/navikeys/healthcheck.env
+ExecStart=/bin/bash /opt/navikeys/deploy/navikeys-healthcheck.sh
+
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectControlGroups=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=true
+LockPersonality=true
+CapabilityBoundingSet=
+AmbientCapabilities=
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM

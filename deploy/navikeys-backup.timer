@@ -1,0 +1,11 @@
+[Unit]
+Description=Hourly navikeys database backup
+
+[Timer]
+OnCalendar=hourly
+RandomizedDelaySec=5min
+Persistent=true
+Unit=navikeys-backup.service
+
+[Install]
+WantedBy=timers.target

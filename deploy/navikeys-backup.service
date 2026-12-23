@@ -1,0 +1,32 @@
+[Unit]
+Description=Back up the navikeys database
+After=navikeys.service
+
+[Service]
+Type=oneshot
+User=navsvc
+Group=navsvc
+WorkingDirectory=/opt/navikeys
+EnvironmentFile=/etc/navikeys/navikeys.env
+EnvironmentFile=-/etc/navikeys/backup.env
+ExecStart=/usr/bin/node /opt/navikeys/dist/scripts/backup-db.js --out-dir /var/backups/navikeys --keep 168
+
+# Runbook creates /var/backups/navikeys (mode 0700, owner navsvc).
+ReadWritePaths=/var/backups/navikeys /var/lib/navikeys
+UMask=0077
+
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectControlGroups=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+RestrictAddressFamilies=AF_UNIX
+RestrictNamespaces=true
+LockPersonality=true
+CapabilityBoundingSet=
+AmbientCapabilities=
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM

@@ -1,0 +1,12 @@
+node_modules/
+dist/
+build/
+data/
+.env
+.env.local
+wallet-backup.json
+*.log
+*.db
+*.db-shm
+*.db-wal
+.DS_Store

@@ -1,0 +1,42 @@
+[Unit]
+Description=Navio node (naviod)
+Documentation=https://docs.nav.io/node/
+After=network-online.target tor.service
+Wants=network-online.target tor.service
+
+[Service]
+Type=simple
+User=navio
+Group=navio
+ExecStart=/usr/local/bin/naviod -datadir=/var/lib/naviod -conf=/etc/navio/navio.conf -daemon=0 -printtoconsole=1
+Restart=always
+RestartSec=10
+TimeoutStopSec=180
+KillSignal=SIGTERM
+
+StateDirectory=naviod
+StateDirectoryMode=0700
+UMask=0077
+
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectClock=true
+ProtectHostname=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=true
+LockPersonality=true
+RemoveIPC=true
+CapabilityBoundingSet=
+AmbientCapabilities=
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+LimitNOFILE=65535
+
+[Install]
+WantedBy=multi-user.target

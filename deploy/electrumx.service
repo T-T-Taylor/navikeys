@@ -1,0 +1,44 @@
+[Unit]
+Description=Navio ElectrumX server (local WebSocket for navikeys)
+After=network-online.target naviod.service
+Wants=network-online.target
+Requires=naviod.service
+
+[Service]
+Type=simple
+User=electrumx
+Group=electrumx
+WorkingDirectory=/opt/electrumx
+EnvironmentFile=/etc/electrumx/electrumx.env
+ExecStart=/opt/electrumx/venv/bin/python /opt/electrumx/electrumx_server
+Restart=always
+RestartSec=10
+TimeoutStopSec=60
+KillSignal=SIGTERM
+
+StateDirectory=electrumx
+StateDirectoryMode=0700
+UMask=0077
+
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectClock=true
+ProtectHostname=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=true
+LockPersonality=true
+RemoveIPC=true
+CapabilityBoundingSet=
+AmbientCapabilities=
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+LimitNOFILE=65535
+
+[Install]
+WantedBy=multi-user.target

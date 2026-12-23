@@ -1,0 +1,25 @@
+# Append to /etc/tor/torrc (check for conflicting SocksPort/HTTPTunnelPort
+# lines first) and restart Tor.
+#
+# Loopback proxies used by the shop's own outbound traffic:
+#   SocksPort        naviod P2P (-proxy=127.0.0.1:9050)
+#   HTTPTunnelPort   navikeys Node fetch (HTTPS_PROXY=http://127.0.0.1:8118)
+# Never expose either port beyond loopback.
+SocksPort 127.0.0.1:9050
+HTTPTunnelPort 127.0.0.1:8118
+
+# Public storefront. The app binds 127.0.0.1:3000; never expose that port.
+HiddenServiceDir /var/lib/tor/navikeys/
+HiddenServiceVersion 3
+HiddenServicePort 80 127.0.0.1:3000
+
+# Admin SSH, protected by v3 client authorization. See deploy/README.md for
+# key setup. Once an authorized_clients/*.auth file exists, anyone without a
+# client key is locked out; never empty that directory on a live service.
+HiddenServiceDir /var/lib/tor/navikeys-admin-ssh/
+HiddenServiceVersion 3
+HiddenServicePort 22 127.0.0.1:22
+
+# Optional: keep the descriptor private and limit introduction points.
+# HiddenServiceMaxStreams 50
+# HiddenServiceMaxStreamsCloseCircuit 1
