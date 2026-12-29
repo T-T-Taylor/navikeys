@@ -388,6 +388,50 @@ test('cross-site POSTs are rejected when the browser sends an Origin', async () 
       payload: 'usd=10',
     });
     assert.equal(response.statusCode, 403);
+
+    const crossSiteFetch = await app.inject({
+      method: 'POST',
+      url: '/invoices',
+      headers: {
+        'content-type': 'application/x-www-form-urlencoded',
+        'sec-fetch-site': 'cross-site',
+        origin: 'null',
+      },
+      payload: 'usd=10',
+    });
+    assert.equal(crossSiteFetch.statusCode, 403);
+
+    const nullOriginWithoutFetchSite = await app.inject({
+      method: 'POST',
+      url: '/invoices',
+      headers: {
+        'content-type': 'application/x-www-form-urlencoded',
+        origin: 'null',
+      },
+      payload: 'usd=10',
+    });
+    assert.equal(nullOriginWithoutFetchSite.statusCode, 403);
+  } finally {
+    await app.close();
+    h.close();
+  }
+});
+
+test('same-origin form POSTs from no-referrer pages (Origin: null) are accepted', async () => {
+  const { h, app } = await setup();
+  try {
+    const response = await app.inject({
+      method: 'POST',
+      url: '/invoices',
+      headers: {
+        'content-type': 'application/x-www-form-urlencoded',
+        origin: 'null',
+        'sec-fetch-site': 'same-origin',
+      },
+      payload: 'usd_cents=1000',
+    });
+    assert.equal(response.statusCode, 303);
+    assert.match(String(response.headers.location), /^\/i\/[a-z2-7]{26}$/);
   } finally {
     await app.close();
     h.close();

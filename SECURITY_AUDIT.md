@@ -102,6 +102,17 @@ shop store never writes feedback messages to its database or logs their text;
 the body is dropped after the outbound request. It is disabled unless both
 `FEEDBACK_URL` and `FEEDBACK_TOKEN` are configured.
 
+## CSRF / no-referrer fix — 0.1.4
+
+The response and document `Referrer-Policy: no-referrer` causes browsers to
+send `Origin: null` on same-origin form POSTs. The CSRF hook originally
+compared every non-null `Origin` against `Host`, so real browser form
+submissions (invoice creation, reveal, reissue, top-up, feedback) were
+rejected with 403. The hook now accepts `Origin: null` only when the browser
+also supplies `Sec-Fetch-Site: same-origin`; cross-site and missing-header
+cases remain rejected. Regression tests cover the accepted no-referrer pair
+and the rejected cross-site/null-origin variants.
+
 ## Out of scope / not independently verified
 
 - Independent third-party penetration test or code audit.

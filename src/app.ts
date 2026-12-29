@@ -70,21 +70,28 @@ export async function buildApp(ctx: AppContext): Promise<FastifyInstance> {
     }
     const origin = request.headers.origin;
     if (typeof origin === 'string') {
-      let originHost: string | null = null;
-      try {
-        originHost = new URL(origin).host;
-      } catch {
-        originHost = null;
-      }
-      if (!originHost || originHost !== request.headers.host) {
-        return reply.code(403).type('text/html; charset=utf-8').send(
-          renderError({
-            config: ctx.config,
-            statusCode: 403,
-            title: 'Cross-site request blocked',
-            message: 'Open the storefront directly and try again.',
-          }),
-        );
+      // Our no-referrer policy makes browsers send Origin: null on
+      // same-origin form POSTs. Sec-Fetch-Site is browser-controlled and
+      // cannot be forged cross-site, so accept that pair specifically.
+      const nullOriginSameOrigin =
+        origin === 'null' && fetchSite === 'same-origin';
+      if (!nullOriginSameOrigin) {
+        let originHost: string | null = null;
+        try {
+          originHost = new URL(origin).host;
+        } catch {
+          originHost = null;
+        }
+        if (!originHost || originHost !== request.headers.host) {
+          return reply.code(403).type('text/html; charset=utf-8').send(
+            renderError({
+              config: ctx.config,
+              statusCode: 403,
+              title: 'Cross-site request blocked',
+              message: 'Open the storefront directly and try again.',
+            }),
+          );
+        }
       }
     }
   });
