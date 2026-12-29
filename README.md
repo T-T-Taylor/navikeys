@@ -21,7 +21,7 @@ key.
    - `apiKeyType: "INFERENCE"`
    - a USD `consumptionLimit` with DIEM disabled (`diem: 0`)
    - `limitPeriod: "LIFETIME"`
-   - a 90-day expiry
+   - a one-year (365-day) expiry, reset on each applied top-up
    - no IP allowlist and no forced model privacy
 6. Encrypts the secret at rest and reveals it exactly once.
 7. Deletes the ciphertext after reveal; keeps only the key ID, prefix, cap, and
@@ -304,7 +304,10 @@ reminds you that the shop disables DIEM per key (see below).
   - under $20: 3 confirmations
   - $20 and above: 6 confirmations
   - Navio targets 120-second blocks, so roughly 6 or 12 minutes.
-- Partial payments are allowed and can be topped up before the deadline.
+- Partial payments are allowed: send the remainder to the same address before
+  the deadline. The invoice amount must arrive in full; the sender's wallet pays
+  the network fee on top. If a wallet subtracts the fee from the amount, the
+  invoice page shows the shortfall to send to the same address.
 - Overpayments are not refunded.
 - Late or incomplete payments are marked `UNDERPAID`; no key is issued.
 - Payments are final. There are no refunds for unused credit, expiry, loss,
@@ -313,20 +316,27 @@ reminds you that the shop disables DIEM per key (see below).
 ## Key policy
 
 - **Top-ups:** an invoice can be topped up from its invoice page while its key is
-  active or exhausted and before it expires. The top-up raises the key's cap by
-  the face amount paid (new cap = current cap + top-up), reuses the same NAV
-  quote/tax/buffer and payment rules, and does not change the key secret or
-  extend its expiry. Revoked, expired, and unclaimed keys cannot be topped up,
-  and a key can have only one open top-up invoice at a time. While a top-up is
-  open, the key cannot be reissued.
+  active or exhausted and before it expires. The saved invoice link (or its
+  invoice ID) is the only customer-side capability; there are no accounts. The
+  top-up raises the key's cap by the face amount paid (new cap = current cap +
+  top-up), reuses the same NAV quote/tax/buffer and payment rules, keeps the
+  same key secret, and resets the key's expiry to `KEY_TTL_DAYS` days from when
+  the top-up is applied (both locally and at Venice). Revoked, expired, and
+  unclaimed keys cannot be topped up, and a key can have only one open top-up
+  invoice at a time. While a top-up is open, the key cannot be reissued.
 - One key per invoice, capped at the invoice amount.
 - Lifetime cap, not monthly.
-- 90-day expiry, enforced by Venice.
+- 365-day (one-year) expiry by default, enforced by Venice. Each applied top-up
+  resets the expiry to 365 days from the top-up.
 - The secret is shown once. After reveal the ciphertext is deleted.
 - Unrevealed secrets are deleted after 7 days. The invoice becomes `UNCLAIMED`;
-  the customer can reissue once with the remaining credit.
-- A reissue revokes the old key, creates a new key with **only the remaining
-  USD credit**, keeps the original expiry, and allows one attempt by default.
+  contact the operator with the invoice ID if you need help.
+- Self-service reissue was removed from the public site in 0.1.5 because the
+  invoice link alone is not proof of ownership and an attacker who obtained a
+  leaked link could replace an already-revealed key. The operator can reissue
+  locally with `npm run reissue -- <invoice-id>` after verifying the request.
+  A reissue revokes the old key, creates a new key with **only the remaining
+  USD credit**, keeps the existing expiry, and allows one attempt by default.
   Usage already spent is not restored.
 - If issuance fails, retries back off exponentially up to 5 minutes. Orphaned
   keys with the invoice's description are revoked before a retry.
@@ -586,9 +596,12 @@ Residual risks:
 ## Limits / known gaps
 
 - No refunds of any kind.
-- No recovery if a customer loses their revealed key.
-- One reissue by default; after that, contact the operator.
-- Unrevealed secrets expire after 7 days. Reissue gives only remaining credit.
+- No self-service recovery if a customer loses their revealed key; contact the
+  operator with the invoice ID.
+- Self-service reissue is disabled; operator reissue is manual and gives only
+  remaining credit.
+- Unrevealed secrets expire after 7 days. Operator reissue gives only remaining
+  credit.
 - No customer accounts, email, or support tickets beyond `CONTACT`.
 - DIEM funding is blocked per key with `diem: 0` so the USD cap binds; the
   admin account must hold enough USD/bundled/earned credits, and the shop does

@@ -1,6 +1,6 @@
 {
   "name": "navikeys",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "license": "MIT",
   "private": true,
   "type": "module",
@@ -21,6 +21,7 @@
     "backup-db": "tsx scripts/backup-db.ts",
     "revoke": "tsx scripts/revoke.ts",
     "retry-issuance": "tsx scripts/retry-issuance.ts",
+    "reissue": "tsx scripts/reissue.ts",
     "venice-smoke": "tsx scripts/venice-smoke.ts"
   },
   "dependencies": {

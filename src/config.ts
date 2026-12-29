@@ -68,7 +68,7 @@ const schema = z.object({
   // 0.5 hours = 30 minutes, the usual crypto checkout window.
   PAYMENT_DEADLINE_HOURS: z.coerce.number().min(0.1).default(0.5),
 
-  KEY_TTL_DAYS: z.coerce.number().int().min(1).default(90),
+  KEY_TTL_DAYS: z.coerce.number().int().min(1).default(365),
   SECRET_RETENTION_DAYS: z.coerce.number().int().min(1).default(7),
   REISSUE_LIMIT: z.coerce.number().int().min(0).default(1),
   ISSUE_MAX_ATTEMPTS: z.coerce.number().int().min(1).default(10),
@@ -301,7 +301,7 @@ export function loadConfig(): Config {
     feedbackToken: feedbackToken || null,
     feedbackTimeoutMs: env.FEEDBACK_TIMEOUT_MS,
     publicDir: resolve(process.cwd(), 'public'),
-    version: '0.1.4',
+    version: '0.1.5',
   };
 
   ensureRuntimeDirs(config);

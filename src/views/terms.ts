@@ -29,8 +29,9 @@ export function renderTerms(config: Config): string {
         </li>
         <li>
           Keys are created with a USD cap equal to the face amount you selected
-          and expire after ${config.keyTtlDays} days. The NAV price includes the
-          applicable volatility buffer
+          and expire ${config.keyTtlDays} days after purchase. Each applied
+          top-up resets the expiry to ${config.keyTtlDays} days from the top-up.
+          The NAV price includes the applicable volatility buffer
           (${escapeHtml(formatBpsPercent(config.priceBufferBps))}) and tax
           (${escapeHtml(formatBpsPercent(config.priceTaxBps))}); both are
           included in the NAV charge, not added to the key's USD cap. Venice
@@ -38,17 +39,19 @@ export function renderTerms(config: Config): string {
         </li>
         <li>
           Keys can be topped up while they are active and unexpired. A top-up
-          raises the key's USD cap by the face amount purchased and does not
-          change the key secret or extend its expiry date. Top-up payments are
-          final and follow the same no-refund rules as key purchases.
+          raises the key's USD cap by the face amount purchased and resets its
+          expiry to ${config.keyTtlDays} days from when the top-up is applied; it
+          does not change the key secret. Top-up payments are final and follow
+          the same no-refund rules as key purchases.
         </li>
         <li>
           Payments are final. There are no refunds, including for unused credit,
           expired keys, lost keys, or service shutdown.
         </li>
         <li>
-          Overpayments are not refunded. Underpayments may be topped up before
-          the payment deadline.
+          Overpayments are not refunded. Send the exact NAV amount shown; your
+          wallet pays the network fee on top. If a payment arrives short, send
+          the remainder to the same address before the payment deadline.
         </li>
         <li>
           The operator may revoke a key or refuse service for abuse, fraud, or

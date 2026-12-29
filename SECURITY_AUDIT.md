@@ -113,6 +113,33 @@ also supplies `Sec-Fetch-Site: same-origin`; cross-site and missing-header
 cases remain rejected. Regression tests cover the accepted no-referrer pair
 and the rejected cross-site/null-origin variants.
 
+## Key lifetime, top-up expiry, and customer guidance — 0.1.5
+
+The default key lifetime (`KEY_TTL_DAYS`) is now 365 days. When a top-up is
+applied, the key's expiry is reset to `KEY_TTL_DAYS` days from the top-up and
+the same timestamp is sent to Venice in the key PATCH alongside the new USD cap
+(and DIEM remains disabled). The key secret, key ID, and description are
+unchanged; retries still re-send an absolute cap and expiry rather than adding
+credit twice.
+
+Customer-facing copy now explains that the network fee is paid by the wallet on
+top of the invoice amount and that a shortfall can be sent to the same address
+before the deadline. The invoice and key-reveal pages tell customers to save
+their invoice link (the capability needed to return and top up), and a `/topup`
+guide accepts an invoice link or ID and redirects to the invoice page.
+
+Self-service reissue was removed from the public site in this release. Invoice
+IDs are 26-character base32 values from 16 random bytes (128 bits), are not
+listed or indexed anywhere, and request logging is disabled, so scraping or
+enumeration is infeasible. However, the invoice link is a bearer capability:
+anyone who obtains a leaked link can view that invoice and, while unrevealed,
+reveal the key or top it up. Public reissue was worse because a leaked link
+could revoke and replace an already-revealed key and take the remaining credit.
+The `/i/:id/reissue` route and button are removed. Recovery is operator-only via
+`npm run reissue -- <invoice-id>` (local host access required, confirmation
+prompt, no secret printed). Top-up and reveal still rely on keeping the invoice
+link private, which the UI now states explicitly.
+
 ## Out of scope / not independently verified
 
 - Independent third-party penetration test or code audit.

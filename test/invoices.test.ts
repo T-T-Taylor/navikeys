@@ -394,7 +394,7 @@ test('sales pause when the open invoice limit is reached', async () => {
   }
 });
 
-test('top-up raises the existing key cap without changing the key', async () => {
+test('top-up raises the existing key cap and resets expiry without changing the secret', async () => {
   const h = await createHarness();
   try {
     const invoice = await paidInvoice(h);
@@ -402,6 +402,10 @@ test('top-up raises the existing key cap without changing the key', async () => 
     h.keys.reveal(invoice.id);
     const original = h.invoices.get(invoice.id)!;
     assert.equal(original.status, 'REVEALED');
+    // Simulate a key that is close to expiring before the top-up.
+    h.db
+      .prepare('UPDATE api_keys SET expires_at = ? WHERE invoice_id = ?')
+      .run(Date.now() + 10 * 24 * 60 * 60_000, invoice.id);
     const before = getApiKeyByInvoice(h.db, invoice.id)!;
     assert.equal(before.usd_cap_cents, 1000);
     assert.equal(h.invoices.outstandingCents(), 1000);
@@ -428,7 +432,9 @@ test('top-up raises the existing key cap without changing the key', async () => 
     assert.equal(paid.status, 'PAID');
     assert.equal(h.invoices.outstandingCents(), 2000);
 
+    const beforeTick = Date.now();
     await h.issuer.tick();
+    const afterTick = Date.now();
     const applied = h.invoices.get(topUp.id)!;
     assert.equal(applied.status, 'APPLIED');
     assert.equal(applied.last_error, null);
@@ -436,9 +442,17 @@ test('top-up raises the existing key cap without changing the key', async () => 
     assert.equal(after.usd_cap_cents, 2000);
     assert.equal(after.status, 'ACTIVE');
     assert.equal(after.venice_key_id, before.venice_key_id);
-    assert.equal(after.expires_at, before.expires_at);
     assert.equal(after.description, before.description);
-    assert.equal((await h.mockVenice.getKey(after.venice_key_id)).capUsd, 20);
+    const ttlMs = h.config.keyTtlDays * 24 * 60 * 60_000;
+    assert.ok(after.expires_at > before.expires_at);
+    assert.ok(after.expires_at >= beforeTick + ttlMs);
+    assert.ok(after.expires_at <= afterTick + ttlMs);
+    const remoteAfter = await h.mockVenice.getKey(after.venice_key_id);
+    assert.equal(remoteAfter.capUsd, 20);
+    assert.equal(
+      remoteAfter.expiresAt,
+      new Date(after.expires_at).toISOString(),
+    );
     assert.equal(h.invoices.outstandingCents(), 2000);
     assert.equal(h.invoices.get(invoice.id)?.status, 'REVEALED');
 
@@ -523,12 +537,12 @@ test('top-up on an exhausted key reactivates it and retries safely', async () =>
     const topUp = await h.invoices.createTopUp(invoice.id, 1000);
     h.mockNavio.simulatePayment(topUp, topUp.nav_sats, 3);
 
-    const realUpdate = h.mockVenice.updateKeyCap.bind(h.mockVenice);
+    const realUpdate = h.mockVenice.updateKey.bind(h.mockVenice);
     let calls = 0;
-    h.mockVenice.updateKeyCap = async (id, cents) => {
+    h.mockVenice.updateKey = async (id, updates) => {
       calls += 1;
       if (calls === 1) throw new Error('temporary failure');
-      await realUpdate(id, cents);
+      await realUpdate(id, updates);
     };
 
     await h.issuer.tick();

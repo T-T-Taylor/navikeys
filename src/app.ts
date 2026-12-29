@@ -14,6 +14,7 @@ import { registerHealthRoutes } from './routes/health.js';
 import { registerHomeRoutes } from './routes/home.js';
 import { registerInvoiceRoutes } from './routes/invoices.js';
 import { registerDocumentRoutes } from './routes/terms.js';
+import { registerTopUpGuideRoutes } from './routes/topup.js';
 import { renderError } from './views/error.js';
 
 const CSP = [
@@ -139,6 +140,7 @@ export async function buildApp(ctx: AppContext): Promise<FastifyInstance> {
 
   await registerHomeRoutes(app, ctx);
   await registerInvoiceRoutes(app, ctx);
+  await registerTopUpGuideRoutes(app, ctx);
   await registerDocumentRoutes(app, ctx);
   await registerFeedbackRoutes(app, ctx);
   await registerHealthRoutes(app, ctx);

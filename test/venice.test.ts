@@ -61,7 +61,10 @@ test('Venice key create and cap update disable DIEM so the USD cap binds', async
       secret: 'VENICE_INFERENCE_TEST_SECRET',
     });
 
-    await venice.updateKeyCap('key-1', 2500);
+    await venice.updateKey('key-1', {
+      usdCents: 2500,
+      expiresAt: new Date('2028-01-01T00:00:00.000Z'),
+    });
 
     assert.equal(requests.length, 2);
     const [createRequest, patchRequest] = requests;
@@ -70,6 +73,10 @@ test('Venice key create and cap update disable DIEM so the USD cap binds', async
     assert.equal(createRequest.url, '/api_keys');
     assert.equal(createRequest.body.apiKeyType, 'INFERENCE');
     assert.equal(createRequest.body.limitPeriod, 'LIFETIME');
+    assert.equal(
+      createRequest.body.expiresAt,
+      '2027-01-01T00:00:00.000Z',
+    );
     assert.deepEqual(createRequest.body.consumptionLimit, {
       usd: 10,
       diem: 0,
@@ -80,6 +87,7 @@ test('Venice key create and cap update disable DIEM so the USD cap binds', async
     assert.deepEqual(patchRequest.body, {
       id: 'key-1',
       consumptionLimit: { usd: 25, diem: 0 },
+      expiresAt: '2028-01-01T00:00:00.000Z',
     });
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()));

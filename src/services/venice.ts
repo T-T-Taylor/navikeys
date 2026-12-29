@@ -22,12 +22,17 @@ export interface RemoteKey {
   expiresAt: string | null;
 }
 
+export interface UpdateKeyInput {
+  usdCents: number;
+  expiresAt: Date;
+}
+
 export interface VeniceAdmin {
   createInferenceKey(input: CreateInferenceKeyInput): Promise<CreatedInferenceKey>;
   getKey(id: string): Promise<RemoteKey>;
   listKeys(): Promise<RemoteKey[]>;
   revokeKey(id: string): Promise<void>;
-  updateKeyCap(id: string, usdCents: number): Promise<void>;
+  updateKey(id: string, input: UpdateKeyInput): Promise<void>;
 }
 
 export class VeniceError extends Error {
@@ -177,21 +182,25 @@ export class HttpVeniceAdmin implements VeniceAdmin {
     }));
   }
 
-  async updateKeyCap(id: string, usdCents: number): Promise<void> {
-    if (!Number.isSafeInteger(usdCents) || usdCents <= 0) {
+  async updateKey(id: string, input: UpdateKeyInput): Promise<void> {
+    if (!Number.isSafeInteger(input.usdCents) || input.usdCents <= 0) {
       throw new Error('Invalid key cap');
     }
-    const usd = usdCents / 100;
+    const usd = input.usdCents / 100;
     if (usd > 9_999_999_999) {
       throw new Error('Key cap exceeds the Venice maximum');
     }
-    // Send only the two fields we intend to change; Venice's PATCH body is
+    if (!Number.isFinite(input.expiresAt.getTime())) {
+      throw new Error('Invalid key expiry');
+    }
+    // Send only the fields we intend to change; Venice's PATCH body is
     // strict and leaves every omitted key setting untouched.
     await this.request('/api_keys', {
       method: 'PATCH',
       body: JSON.stringify({
         id,
         consumptionLimit: { usd, diem: 0 },
+        expiresAt: input.expiresAt.toISOString(),
       }),
     });
   }
@@ -269,12 +278,13 @@ export class MockVeniceAdmin implements VeniceAdmin {
     if (key) key.revoked = true;
   }
 
-  async updateKeyCap(id: string, usdCents: number): Promise<void> {
+  async updateKey(id: string, input: UpdateKeyInput): Promise<void> {
     const key = this.keys.get(id);
     if (!key || key.revoked) {
       throw new VeniceError('Venice key not found', 404, '');
     }
-    key.capUsd = usdCents / 100;
+    key.capUsd = input.usdCents / 100;
+    key.expiresAt = input.expiresAt.toISOString();
   }
 
   setUsage(id: string, usageUsd: number): void {

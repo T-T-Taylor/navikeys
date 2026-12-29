@@ -44,7 +44,7 @@ export function testConfig(overrides: Partial<Config> = {}): Config {
     largePaymentUsdCents: 2000,
     largeConfirmations: 6,
     paymentDeadlineMs: 30 * 60_000,
-    keyTtlDays: 90,
+    keyTtlDays: 365,
     secretRetentionDays: 7,
     reissueLimit: 1,
     issueMaxAttempts: 3,

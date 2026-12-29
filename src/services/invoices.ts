@@ -191,7 +191,7 @@ export class InvoiceService {
     if (key.status === 'UNCLAIMED') {
       return {
         eligible: false,
-        reason: 'Reissue this key before topping up.',
+        reason: 'This key is unclaimed; contact the operator before topping up.',
         key,
       };
     }

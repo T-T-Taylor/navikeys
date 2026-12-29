@@ -49,6 +49,7 @@ export function layout(options: LayoutOptions): string {
   <header class="topbar">
     <a class="brand" href="/">navikeys</a>
     <nav>
+      <a href="/topup">top up</a>
       <a href="/terms">terms</a>
       <a href="/privacy">privacy</a>
       <a href="/feedback">feedback</a>

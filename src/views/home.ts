@@ -121,9 +121,9 @@ export function renderHome(options: HomeViewOptions): string {
         <h2>What you get</h2>
         <ul>
           <li>A Venice <strong>Inference</strong> key capped at the amount you paid.</li>
-          <li>Top up an active key later from its invoice page: the cap increases and the key secret and expiry stay the same.</li>
+          <li>Top up an active key later from its invoice page: the cap increases, the secret stays the same, and the expiry resets to ${config.keyTtlDays} days from the top-up.</li>
           <li>No account, no email, no chat history on this server.</li>
-          <li>The key expires after ${config.keyTtlDays} days.</li>
+          <li>The key expires ${config.keyTtlDays} days after purchase; a top-up resets the expiry.</li>
           <li>Usage is billed by Venice against the key's cap.</li>
         </ul>
       </div>
@@ -143,18 +143,19 @@ export function renderHome(options: HomeViewOptions): string {
       <div class="panel">
         <h2>Before you pay</h2>
         <ul>
-          <li>Send the exact NAV amount shown. Underpayments can be topped up.</li>
+          <li>Send the exact NAV amount shown. The network fee is paid by your wallet on top; if your wallet subtracts the fee from the amount, send the shortfall to the same address before the deadline.</li>
           <li>Overpayments are not refunded.</li>
-          <li>Keys are shown once. Save yours before leaving the page.</li>
+          <li>Keys are shown once. Save your key and invoice link before leaving the page.</li>
           <li>No refunds. The service may pause or stop at any time.</li>
         </ul>
       </div>
     </section>
 
     <p class="fineprint">
-      Not affiliated with Venice.ai. Keys are subject to Venice's terms and
-      acceptable-use policy. By paying, you agree to the
-      <a href="/terms">terms</a>.
+      Already bought a key? <a href="/topup">Top up an existing key</a> using the
+      invoice link you saved at purchase. Not affiliated with Venice.ai. Keys
+      are subject to Venice's terms and acceptable-use policy. By paying, you
+      agree to the <a href="/terms">terms</a>.
     </p>
     `,
   });

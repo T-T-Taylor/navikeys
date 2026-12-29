@@ -19,7 +19,6 @@ export interface InvoiceViewOptions {
   status: PublicInvoiceStatus;
   qrSvg: string;
   key?: ApiKeyRow;
-  canReissue: boolean;
   canTopUp?: boolean;
   topUpTargetInvoiceId?: string | null;
   topUpTargetKey?: ApiKeyRow;
@@ -64,12 +63,16 @@ export function renderInvoice(options: InvoiceViewOptions): string {
     status,
     qrSvg,
     key,
-    canReissue,
     canTopUp = false,
     topUpTargetInvoiceId = null,
     topUpTargetKey,
     error,
   } = options;
+  const contactHelp = config.contact
+    ? escapeHtml(config.contact)
+    : config.feedbackUrl && config.feedbackToken
+      ? '<a href="/feedback">the feedback form</a>'
+      : 'the operator';
   const isTopUp = invoice.kind === 'topup';
   const statusLabel =
     status.status === 'issuing' && isTopUp
@@ -85,7 +88,8 @@ export function renderInvoice(options: InvoiceViewOptions): string {
       ? `
       <p class="muted">
         Need more credit? Top up this key. The USD cap increases by the amount
-        you pay; the key secret and expiry stay the same.
+        you pay; the key secret stays the same and the expiry resets to
+        ${config.keyTtlDays} days from the top-up.
       </p>
       <p><a class="btn secondary" href="/i/${escapeHtml(invoice.id)}/topup">Top up this key</a></p>`
       : '';
@@ -117,22 +121,10 @@ export function renderInvoice(options: InvoiceViewOptions): string {
         stored in retrievable form.
       </div>
       ${keyInfo}
-      ${
-        canReissue
-          ? `
-        <p class="muted">
-          Lost the key? You can reissue it once. The old key is revoked and a new
-          key is created with the remaining credit.
-        </p>
-        <form method="post" action="/i/${escapeHtml(invoice.id)}/reissue">
-          <button class="btn secondary" type="submit">Reissue key</button>
-        </form>`
-          : `<p class="muted">If you lost the key, contact ${
-              config.contact
-                ? escapeHtml(config.contact)
-                : 'the operator'
-            } with the invoice ID.</p>`
-      }
+      <p class="muted">
+        Lost the key? Self-service reissue is disabled. Contact ${contactHelp}
+        with the invoice ID if you need help.
+      </p>
       ${topUpPrompt}`;
   } else if (status.status === 'unclaimed') {
     const keyInfo = key
@@ -147,20 +139,10 @@ export function renderInvoice(options: InvoiceViewOptions): string {
     action = `
       <div class="banner warn">
         This key was never revealed, so its secret was deleted after
-        ${config.secretRetentionDays} days. You can reissue it once with the
-        remaining credit.
+        ${config.secretRetentionDays} days. Contact ${contactHelp} with the
+        invoice ID if you need help.
       </div>
-      ${keyInfo}
-      ${
-        canReissue
-          ? `
-        <form method="post" action="/i/${escapeHtml(invoice.id)}/reissue">
-          <button class="btn secondary" type="submit">Reissue key</button>
-        </form>`
-          : `<p class="muted">Contact ${
-              config.contact ? escapeHtml(config.contact) : 'the operator'
-            } with the invoice ID.</p>`
-      }`;
+      ${keyInfo}`;
   } else if (status.status === 'expired') {
     action = `
       <div class="banner bad">
@@ -196,9 +178,12 @@ export function renderInvoice(options: InvoiceViewOptions): string {
     const capLine = topUpTargetKey
       ? ` Your key's cap is now ${escapeHtml(formatUsd(topUpTargetKey.usd_cap_cents))}.`
       : '';
+    const expiryLine = topUpTargetKey
+      ? ` The key expiry is now ${escapeHtml(new Date(topUpTargetKey.expires_at).toISOString().slice(0, 10))}.`
+      : '';
     action = `
       <div class="banner ok">
-        Top-up applied.${capLine} The key secret and expiry did not change.
+        Top-up applied.${capLine}${expiryLine} The key secret did not change.
       </div>
       ${
         topUpTargetInvoiceId
@@ -243,7 +228,14 @@ export function renderInvoice(options: InvoiceViewOptions): string {
           <code id="address" class="address">${escapeHtml(invoice.address)}</code>
           <button class="btn secondary small" type="button" data-copy="#address">
             Copy address
-          </button>`
+          </button>
+
+          <p class="muted">
+            The network fee is paid by your wallet on top of the amount shown;
+            this address must receive the full amount. If your wallet subtracts
+            the fee from the amount, send the shortfall to the same address
+            before the deadline.
+          </p>`
               : ''
           }
 
@@ -349,6 +341,20 @@ export function renderInvoice(options: InvoiceViewOptions): string {
             : ''
         }
       </p>
+      <p class="muted">
+        ${
+          isTopUp
+            ? 'Save this top-up invoice link to check its payment status later:'
+            : 'Save this invoice link to come back, reveal your key, and top it up later:'
+        }
+      </p>
+      <code id="invoice-link" class="address">${escapeHtml(`${config.baseUrl}/i/${invoice.id}`)}</code>
+      <button class="btn secondary small" type="button" data-copy="#invoice-link">
+        Copy invoice link
+      </button>
+      <p class="muted">
+        Anyone with this link can open the invoice, so keep it private.
+      </p>
     </section>
     `,
   });
@@ -385,6 +391,23 @@ export function renderKeyReveal(options: {
     </section>
 
     <section class="card">
+      <h2>Save these before you leave</h2>
+      <ul>
+        <li>Your <strong>Venice API key</strong> above. It is shown once and cannot be recovered.</li>
+        <li>Your <strong>invoice link</strong> below. You need it to come back and top up this key later. Anyone with the link can open the invoice and top up the key, so keep it private.</li>
+      </ul>
+      <div class="label">Invoice link</div>
+      <code id="invoice-link" class="address">${escapeHtml(`${config.baseUrl}/i/${invoice.id}`)}</code>
+      <button class="btn secondary small" type="button" data-copy="#invoice-link">
+        Copy invoice link
+      </button>
+      <p class="muted">
+        Invoice ID: <code>${escapeHtml(invoice.id)}</code>. There are no accounts
+        or email recovery; save both items in a password manager or offline note.
+      </p>
+    </section>
+
+    <section class="card">
       <h2>Use it</h2>
       <p>Any OpenAI-compatible client works:</p>
       <pre><code>base_url = https://api.venice.ai/api/v1
@@ -416,8 +439,10 @@ api_key  = ${escapeHtml(secret)}</code></pre>
 
     <p class="fineprint">
       Lost the key? Return to the <a href="/i/${escapeHtml(invoice.id)}">invoice page</a>
-      and use the one-time reissue option if it is available. You can also top up
-      the key's cap from the invoice page without changing the secret.
+      and contact the operator with the invoice ID; self-service reissue is
+      disabled. You can top up the key's cap from the invoice page without
+      changing the secret; a top-up resets the expiry to ${config.keyTtlDays}
+      days from the top-up.
     </p>
     `,
   });
@@ -487,9 +512,10 @@ export function renderTopUp(options: TopUpViewOptions): string {
         <div><dt>Expires</dt><dd>${escapeHtml(expires)}</dd></div>
       </dl>
       <p class="muted">
-        A top-up raises this key's USD cap by the amount you buy. The key itself,
-        its secret, and its expiry date stay the same. The new cap is the current
-        cap plus the top-up amount, not the remaining balance plus the top-up.
+        A top-up raises this key's USD cap by the amount you buy. The key secret
+        stays the same and the expiry resets to ${config.keyTtlDays} days when
+        the top-up is applied. The new cap is the current cap plus the top-up
+        amount, not the remaining balance plus the top-up.
       </p>
     </section>
 
@@ -527,8 +553,9 @@ export function renderTopUp(options: TopUpViewOptions): string {
       <p class="muted">
         The top-up invoice shows an exact NAV amount and a fresh Navio subaddress.
         It credits after the same confirmations as a purchase and must be paid
-        within ${formatDuration(config.paymentDeadlineMs)}. Top-ups do not extend
-        the key's expiry (${escapeHtml(expires)}).
+        within ${formatDuration(config.paymentDeadlineMs)}. An applied top-up
+        resets the key's expiry to ${config.keyTtlDays} days from the top-up
+        (currently ${escapeHtml(expires)}).
       </p>
     </section>
     `,

@@ -67,7 +67,6 @@ async function invoicePage(
     status,
     qrSvg,
     key,
-    canReissue: ctx.keys.canReissue(invoice),
     canTopUp,
     topUpTargetInvoiceId,
     topUpTargetKey,
@@ -176,37 +175,6 @@ export async function registerInvoiceRoutes(
           statusCode: 500,
           title: 'Could not reveal the key',
           message: 'The invoice exists, but the key could not be decrypted. Contact the operator with the invoice ID.',
-        }),
-      );
-    }
-  });
-
-  app.post('/i/:id/reissue', async (request, reply) => {
-    const { id } = request.params as { id: string };
-    if (!isInvoiceId(id)) return notFound(ctx, reply);
-    try {
-      await ctx.keys.reissue(id);
-      return reply.code(303).redirect(`/i/${id}`);
-    } catch (error) {
-      if (error instanceof KeyError) {
-        const invoice = ctx.invoices.get(id);
-        if (!invoice) return notFound(ctx, reply);
-        const html = await invoicePage(ctx, invoice, error.message);
-        return reply
-          .code(error.statusCode)
-          .type('text/html; charset=utf-8')
-          .send(html);
-      }
-      ctx.logger.error(
-        { err: error instanceof Error ? error.message : String(error) },
-        'key reissue failed',
-      );
-      return reply.code(500).type('text/html; charset=utf-8').send(
-        renderError({
-          config: ctx.config,
-          statusCode: 500,
-          title: 'Could not reissue the key',
-          message: 'No change was made if the old key could not be replaced safely. Contact the operator with the invoice ID.',
         }),
       );
     }

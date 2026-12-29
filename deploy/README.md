@@ -467,8 +467,9 @@ unset token
   yet.
 
 - [ ] Before going live, do the canary checks from the main README on a
-  small invoice (reveal-once, reissue, inference call, and confirm
-  `currentPeriodUsage.usd` rises while `diem` stays 0). A paid top-up test is
+  small invoice (reveal-once, inference call, and confirm
+  `currentPeriodUsage.usd` rises while `diem` stays 0). Operator reissue can
+  be tested with `npm run reissue -- <invoice-id>`. A paid top-up test is
   still needed. Check the Venice admin account balance
   (`GET /api/v1/billing/balance`) covers `MAX_OUTSTANDING_USD_CENTS`, because
   keys are created with `diem: 0` and cannot spend DIEM. Wait for the security
@@ -583,7 +584,7 @@ sudo journalctl -u smartd -n 20
 - [ ] Price fetch and Venice calls verified through Tor (no clearnet egress
   in `ss -tnp` on the host except Tor/NTP).
 - [ ] Small live invoice tested end-to-end after the audit (reveal-once,
-  reissue, paid top-up, inference call); confirm `currentPeriodUsage.usd` rises
+  paid top-up, inference call); confirm `currentPeriodUsage.usd` rises
   and `currentPeriodUsage.diem` stays 0. Venice admin account balance covers
   outstanding credit; the current deployment relies on automatic top-off when
   the balance gets low.

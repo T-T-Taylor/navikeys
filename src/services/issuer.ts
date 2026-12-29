@@ -262,22 +262,36 @@ export class Issuer {
           throw new TopUpPermanentError('Top-up cap is out of range');
         }
 
-        // The PATCH sets an absolute cap, so retrying after a database failure
-        // re-sends the same target instead of adding the top-up twice.
-        await this.venice.updateKeyCap(key.venice_key_id, newCapCents);
+        // A top-up resets the key's expiry so the customer always gets a full
+        // key lifetime from the latest credit purchase. Send the absolute cap
+        // and expiry together: retrying after a database failure re-sends the
+        // same cap target instead of adding the top-up twice.
+        const now = Date.now();
+        const expiresAt = new Date(now + dayMs(this.config.keyTtlDays));
+        await this.venice.updateKey(key.venice_key_id, {
+          usdCents: newCapCents,
+          expiresAt,
+        });
 
         const usageUsd = Math.max(key.usage_usd, remote.usageUsd);
         const status: ApiKeyRow['status'] =
           usageUsd >= (newCapCents / 100) * 0.98 ? 'EXHAUSTED' : 'ACTIVE';
-        const now = Date.now();
         const write = this.db.transaction(() => {
           this.db
             .prepare(
               `UPDATE api_keys
-               SET usd_cap_cents = ?, usage_usd = ?, last_synced_at = ?, status = ?
+               SET usd_cap_cents = ?, usage_usd = ?, last_synced_at = ?, status = ?,
+                   expires_at = ?
                WHERE id = ?`,
             )
-            .run(newCapCents, usageUsd, now, status, key.id);
+            .run(
+              newCapCents,
+              usageUsd,
+              now,
+              status,
+              expiresAt.getTime(),
+              key.id,
+            );
           const updated = this.db
             .prepare(
               `UPDATE invoices
@@ -294,12 +308,16 @@ export class Issuer {
             amountCents: invoice.usd_cents,
             previousCapCents,
             newCapCents,
+            previousExpiresAt: key.expires_at,
+            newExpiresAt: expiresAt.getTime(),
           });
           recordEvent(this.db, key.invoice_id, 'key.topup_applied', {
             topupInvoiceId: invoice.id,
             amountCents: invoice.usd_cents,
             previousCapCents,
             newCapCents,
+            previousExpiresAt: key.expires_at,
+            newExpiresAt: expiresAt.getTime(),
           });
         });
         write();
@@ -311,6 +329,7 @@ export class Issuer {
             veniceKeyId: key.venice_key_id,
             previousCapCents,
             newCapCents,
+            expiresAt: expiresAt.toISOString(),
           },
           'applied key top-up',
         );

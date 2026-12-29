@@ -45,6 +45,7 @@ test('dry-run storefront: create, pay, issue, reveal', async () => {
     assert.match(home.body, /Amount fixed for 30 min/);
     assert.match(home.body, /Custom amount \(\$10\.00–\$50\.00\)/);
     assert.match(home.body, /Top up an active key later from its invoice page/);
+    assert.match(home.body, /href="\/topup"/);
 
     const created = await app.inject({
       method: 'POST',
@@ -88,6 +89,9 @@ test('dry-run storefront: create, pay, issue, reveal', async () => {
     });
     assert.equal(revealed.statusCode, 200);
     assert.match(revealed.body, /Copy this key now/);
+    assert.match(revealed.body, /Save these before you leave/);
+    assert.match(revealed.body, /Copy invoice link/);
+    assert.match(revealed.body, new RegExp(`/i/${invoiceId}`));
     const secret = revealed.body.match(
       /VENICE_INFERENCE_DRYRUN_[a-z2-7]+/,
     )?.[0];
@@ -358,7 +362,14 @@ test('confirming, issuing, unclaimed, and revoked pages use the right copy', asy
       url: `/i/${invoice.id}`,
     });
     assert.match(unclaimed.body, /Key unclaimed/);
-    assert.match(unclaimed.body, /Reissue key/);
+    assert.doesNotMatch(unclaimed.body, /Reissue key/);
+    assert.match(unclaimed.body, /Self-service reissue is disabled|Contact/);
+
+    const reissuePost = await app.inject({
+      method: 'POST',
+      url: `/i/${invoice.id}/reissue`,
+    });
+    assert.equal(reissuePost.statusCode, 404);
 
     h.db
       .prepare("UPDATE invoices SET status = 'REVOKED' WHERE id = ?")
@@ -432,6 +443,51 @@ test('same-origin form POSTs from no-referrer pages (Origin: null) are accepted'
     });
     assert.equal(response.statusCode, 303);
     assert.match(String(response.headers.location), /^\/i\/[a-z2-7]{26}$/);
+  } finally {
+    await app.close();
+    h.close();
+  }
+});
+
+test('top-up guide accepts an invoice link or ID and redirects to the invoice', async () => {
+  const { h, app } = await setup();
+  try {
+    const created = await app.inject({
+      method: 'POST',
+      url: '/invoices',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      payload: 'usd=10',
+    });
+    assert.equal(created.statusCode, 303);
+    const invoiceId = String(created.headers.location).replace('/i/', '');
+
+    const guide = await app.inject({ method: 'GET', url: '/topup' });
+    assert.equal(guide.statusCode, 200);
+    assert.match(guide.body, /Top up an existing key/);
+    assert.match(guide.body, /action="\/topup"/);
+    assert.match(guide.body, /Invoice link or invoice ID/);
+
+    const byId = await app.inject({
+      method: 'GET',
+      url: `/topup?invoice=${invoiceId}`,
+    });
+    assert.equal(byId.statusCode, 302);
+    assert.equal(byId.headers.location, `/i/${invoiceId}`);
+
+    const link = `http://localhost:3000/i/${invoiceId}`;
+    const byLink = await app.inject({
+      method: 'GET',
+      url: `/topup?invoice=${encodeURIComponent(link)}`,
+    });
+    assert.equal(byLink.statusCode, 302);
+    assert.equal(byLink.headers.location, `/i/${invoiceId}`);
+
+    const bad = await app.inject({
+      method: 'GET',
+      url: '/topup?invoice=not-an-invoice',
+    });
+    assert.equal(bad.statusCode, 400);
+    assert.match(bad.body, /does not look like an invoice link or invoice ID/);
   } finally {
     await app.close();
     h.close();
