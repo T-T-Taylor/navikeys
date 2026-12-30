@@ -158,12 +158,13 @@ export class KeyService {
       const remote = await this.venice.getKey(key.venice_key_id);
       usageUsd = Math.max(usageUsd, remote.usageUsd);
     } catch (error) {
-      this.logger.warn(
-        {
-          invoiceId,
-          err: error instanceof Error ? error.message : String(error),
-        },
-        'could not read old key usage before reissue',
+      // Using a stale local usage figure could issue more remaining credit
+      // than the key actually has. Abort rather than guess.
+      throw new KeyError(
+        502,
+        `Could not read old key usage before reissue: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
       );
     }
 

@@ -159,3 +159,155 @@ is deployed.
 
 Internal review complete. An independent third-party audit is still
 recommended before scaling beyond the validation launch.
+
+---
+
+# Hardening audit — December 30, 2026 (release 0.1.6)
+
+This is a second **internal** audit covering the application, the live
+ProBook host, and the admin-PC monitor. It is not an independent third-party
+audit. Scope: every source file and script, live systemd/Tor/SSH/nftables/
+filesystem configuration, dependency audit (`npm audit`: 0 vulnerabilities),
+repository history secret scan, and the monitor server/dashboard.
+
+## Findings fixed
+
+### A-01 — Offsite backups had gone stale; monitor secrets lacked a backup (High, operational)
+
+Hourly encrypted backups were current on the ProBook, but the admin-PC copy
+under `offsite-backups/` was last refreshed on December 23. A disk failure
+would have lost all later invoices/key state. The monitor's tokens and Tor
+hidden-service key were also not in the encrypted offsite backup set.
+
+**Fix:** the admin PC now runs a pinned-host-key `pull-offsite.sh` loop every
+30 minutes, which copies only `.age` files over SSH (using the password only
+for the remote `sudo` prompt), validates the age header, keeps four days
+locally, and logs without secrets. The newest backup was pulled immediately,
+and an encrypted `monitor-secrets-*.tar.gz.age` bundle (monitor env, hidden
+service key, state, scripts) was created in `offsite-backups/`. The offline
+copies of the age private key, wallet mnemonic, `MASTER_KEY`, and monitor
+bundle still must be kept on separate physical media by the operator.
+
+### A-02 — Tor-only egress was configuration-only (High, privacy)
+
+Node and naviod were configured to use Tor's loopback proxies, but the host
+had no enforcement if a proxy variable was lost or a code path connected
+directly: direct clearnet connections would have used the home IP.
+
+**Fix:** `navikeys.service`, `naviod.service`, `electrumx.service`, and
+`navikeys-healthcheck.service` now set `IPAddressDeny=any` with
+`IPAddressAllow=localhost`. The kernel rejects any non-loopback socket from
+those services even if Tor/proxy settings are wrong; Tor itself and OS
+maintenance services still need direct egress.
+
+### A-03 — Backup job inherited every production secret; encryption was optional (Medium)
+
+`navikeys-backup.service` loaded the full `navikeys.env` and then spawned
+`age`, giving the backup script and `age` the Venice admin key, `MASTER_KEY`,
+health/feedback tokens, and audit key. Running `backup-db` without a
+recipient silently produced plaintext backups; a failed `age` run left the
+plaintext copy on disk.
+
+**Fix:** the unit now loads only `DB_PATH` plus `backup.env` (the public age
+recipient), runs `backup-db --require-encryption`, and `--require-encryption`
+fails before writing when no recipient is configured and deletes plaintext on
+encryption failure. `src/config.ts` also requires `https://` for
+`VENICE_API_BASE` and minimum token lengths in live mode.
+
+### A-04 — Restoring an older database could reuse Navio subaddress indices (Medium)
+
+The subaddress cursor lived only in `invoices`/`settings`. After restoring a
+backup, new invoices could be assigned indices that belonged to invoices lost
+in the restore; existing on-chain outputs for those old subaddresses could
+then be counted toward a new invoice.
+
+**Fix:** invoice subaddress indices are now random unused 31-bit values
+instead of a sequential cursor in the database. A restored or fresh DB will
+not replay lost indices in practice. The SDK derivation and BLSCT key
+serialization were verified at the top of the 31-bit range.
+
+### A-05 — Monitor dashboard was reachable via DNS rebinding and had no POST origin check (Medium)
+
+The loopback-only dashboard accepted any `Host` header, and its delete
+endpoint accepted cross-site POSTs. A malicious website could resolve its own
+hostname to 127.0.0.1 and read feedback or trigger deletes in a browser on the
+admin PC.
+
+**Fix:** the dashboard now rejects any Host other than
+`localhost:3090`/`127.0.0.1:3090`/`[::1]:3090` and rejects POSTs with a
+cross-site `Sec-Fetch-Site` or mismatched `Origin`. It remains a local,
+single-user dashboard without login; JSON endpoints also now send
+`X-Frame-Options: DENY` and `Referrer-Policy: no-referrer`.
+
+### A-06 — Reissue could over-issue credit when Venice usage lookup failed (Medium, operator-only)
+
+The operator reissue CLI caught a failed `getKey` read, logged a warning, and
+continued with the local cached usage, which could create a replacement key
+with more remaining credit than the old key actually had.
+
+**Fix:** `KeyService.reissue` now aborts with HTTP 502 and makes no changes if
+it cannot read the current key usage from Venice. Regression test added.
+
+### A-07 — Service user owned its own code; core dumps and kernel defaults were not hardened (Medium)
+
+`/opt/navikeys` was owned by `navsvc`; systemd units lacked
+`LimitCORE=0`, `ProtectKernelLogs`, `ProtectProc`/`ProcSubset`,
+`RestrictRealtime`, `RestrictSUIDSGID`, and native syscall architecture
+restrictions. Kernel defaults had `kptr_restrict=0` and `ptrace_scope=0`, and
+ICMP redirects were accepted.
+
+**Fix:** `/opt/navikeys` is root-owned and not group/world-writable; units
+were hardened and verified to still run Node, better-sqlite3, curl, and
+health checks. `deploy/90-navikeys-hardening.conf` sets kptr/dmesg/ptrace/
+protected-link/redirect defaults. Core dumps are disabled for the shop,
+backup, and healthcheck units.
+
+### A-08 — Password-like value and setup scripts in the admin login's home (Medium, operational)
+
+A password-like 10-character string was in `/home/navikeys/.bash_history`, and
+the temporary `fix*.sh` setup scripts were still in the home directory. It
+did not match the current sudo password, but may have been an earlier or
+reused credential.
+
+**Fix:** shell history was cleared and setup scripts removed. **Operator
+action:** rotate any password that may have matched that string (console,
+sudo, Venice dashboard) and avoid typing secrets at a shell prompt.
+
+### A-09 — Healthcheck missed `/var` usage and pending reboot requirements (Low)
+
+The healthcheck only checked `/` usage, while the database and backups live
+on the separate `/var` volume, and it did not flag
+`/var/run/reboot-required` after kernel updates.
+
+**Fix:** the healthcheck now checks both `/` and `/var` at 90% (configurable)
+and marks the heartbeat failed if a reboot is required.
+
+## Residual risks and recommendations
+
+- **Price-manipulation window (business/financial, open):** Hyperliquid's NAV
+  spot book is thin. Mid and mark are compared and a 20% step guard is used,
+  while the customer buffer is 8%; a manipulated print within the guard could
+  still sell credit below cost in bursts. Consider lowering the guard
+  (for example to 10%) or adding a second independent price source, and keep
+  `MAX_OUTSTANDING_USD_CENTS` low until then.
+- **Global invoice limiter is also a DoS surface (availability, accepted):**
+  a single actor can consume the 20/hour global invoice/top-up bucket and
+  pause sales, and persistent creation grows the invoice/subaddress table.
+  Tor hidden-service PoW/max-streams or per-circuit rate limiting would be
+  the next step if abuse appears.
+- **Monitor is single-instance and local-only:** if the admin PC sleeps or
+  the monitor process exits, no alert occurs until it is seen. `boot.sh`
+  starts it once and Windows reboot/logon autostart has not been reboot-
+  tested. Add a supervisor/restart loop and consider an independent push
+  channel if alerts while the PC is off are required.
+- **Offline custody is still an operator task:** verify separate offline
+  copies of the age private key, wallet mnemonic/derivation/height,
+  `MASTER_KEY`, and the new monitor-secrets archive. Do not store them only
+  on the admin PC alongside the offsite backups.
+- **Bearer invoice links:** anyone with an invoice link can view/top up that
+  invoice and, if unrevealed, reveal the key. Public reissue is gone; keep
+  link privacy guidance.
+- **Disk health:** SMART still reports 24 reallocated sectors, 0 pending, 0
+  uncorrectable. Weekly checks continue; replace the HDD or move to the HP 14
+  if the count grows or SMART warns.
+- **Independent third-party audit** is still recommended before scaling.

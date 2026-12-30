@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import type { Config } from '../config.js';
 import type { Logger } from '../logger.js';
 import type {
@@ -14,10 +15,8 @@ import { randomId } from '../lib/ids.js';
 import {
   getApiKeyByInvoice,
   getInvoice,
-  getSetting,
   isUniqueConstraintError,
   recordEvent,
-  setSetting,
   type Db,
 } from '../db/index.js';
 import type {
@@ -317,30 +316,21 @@ export class InvoiceService {
   }
 
   /**
-   * The SDK's subaddress counter resets on a watch-only restore, so the
-   * allocation cursor lives in our database instead.
+   * Allocate a random, unused 31-bit subaddress index instead of a sequential
+   * cursor. The cursor previously lived only in this database, so restoring
+   * an older backup could reuse indices belonging to invoices lost in the
+   * restore and credit their on-chain outputs to a new invoice. Random indices
+   * make that collision negligible even without the lost rows.
    */
   private allocateSubaddressIndex(): number {
-    const allocate = this.db.transaction(() => {
-      const stored = getSetting(this.db, 'next_subaddress_index');
-      let next: number;
-      if (stored === null) {
-        const row = this.db
-          .prepare(
-            'SELECT COALESCE(MAX(subaddress_index) + 1, 0) AS next FROM invoices WHERE subaddress_account = 0',
-          )
-          .get() as { next: number };
-        next = row.next;
-      } else {
-        next = Number.parseInt(stored, 10);
-      }
-      if (!Number.isSafeInteger(next) || next < 0) {
-        throw new Error('Subaddress allocation cursor is invalid');
-      }
-      setSetting(this.db, 'next_subaddress_index', String(next + 1));
-      return next;
-    });
-    return allocate();
+    const used = this.db.prepare(
+      'SELECT 1 FROM invoices WHERE subaddress_account = 0 AND subaddress_index = ? LIMIT 1',
+    );
+    for (let attempt = 0; attempt < 32; attempt += 1) {
+      const index = randomBytes(4).readUInt32BE(0) & 0x7fffffff;
+      if (!used.get(index)) return index;
+    }
+    throw new Error('Could not allocate a unique subaddress index');
   }
 
   /**

@@ -239,6 +239,18 @@ export function loadConfig(): Config {
     throw new Error('FEEDBACK_URL is required when FEEDBACK_TOKEN is set');
   }
 
+  if (!dryRun) {
+    if (new URL(env.VENICE_API_BASE).protocol !== 'https:') {
+      throw new Error('VENICE_API_BASE must use https:// in live mode');
+    }
+    if (env.HEALTH_TOKEN && env.HEALTH_TOKEN.trim().length < 32) {
+      throw new Error('HEALTH_TOKEN must be at least 32 characters');
+    }
+    if (feedbackToken && feedbackToken.length < 32) {
+      throw new Error('FEEDBACK_TOKEN must be at least 32 characters');
+    }
+  }
+
   let masterKey: Buffer;
   if (env.MASTER_KEY) {
     masterKey = parseMasterKey(env.MASTER_KEY);
@@ -301,7 +313,7 @@ export function loadConfig(): Config {
     feedbackToken: feedbackToken || null,
     feedbackTimeoutMs: env.FEEDBACK_TIMEOUT_MS,
     publicDir: resolve(process.cwd(), 'public'),
-    version: '0.1.5',
+    version: '0.1.6',
   };
 
   ensureRuntimeDirs(config);

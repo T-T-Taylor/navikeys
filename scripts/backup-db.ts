@@ -14,6 +14,8 @@
  *   --keep <n>                   Keep the newest n backups (default: 14)
  *   --age-recipient-file <path>  Encrypt with age to this recipient
  *                                (default: BACKUP_AGE_RECIPIENT_FILE)
+ *   --require-encryption         Fail closed unless the backup is encrypted
+ *                                and delete plaintext on encryption failure
  *
  * The age recipient file contains the public key from `age-keygen` (or any
  * age recipient string such as `age1...`). The matching private key must be
@@ -45,6 +47,7 @@ interface Options {
   outDir: string;
   keep: number;
   ageRecipientFile: string | null;
+  requireEncryption: boolean;
 }
 
 function usage(message?: string): never {
@@ -57,6 +60,7 @@ function usage(message?: string): never {
       '  --out-dir <dir>              Destination directory (default: ./backups)',
       '  --keep <n>                   Keep the newest n backups (default: 14)',
       '  --age-recipient-file <path>  Encrypt with age (default: BACKUP_AGE_RECIPIENT_FILE)',
+      '  --require-encryption         Fail unless the backup is age-encrypted',
     ].join('\n'),
   );
   process.exit(2);
@@ -68,6 +72,7 @@ function parseOptions(argv: string[]): Options {
     outDir: './backups',
     keep: 14,
     ageRecipientFile: process.env.BACKUP_AGE_RECIPIENT_FILE?.trim() || null,
+    requireEncryption: false,
   };
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
@@ -94,6 +99,9 @@ function parseOptions(argv: string[]): Options {
       }
       case '--age-recipient-file':
         options.ageRecipientFile = next();
+        break;
+      case '--require-encryption':
+        options.requireEncryption = true;
         break;
       case '--help':
       case '-h':
@@ -161,6 +169,11 @@ async function main(): Promise<void> {
       );
     }
   }
+  if (options.requireEncryption && !recipient) {
+    throw new Error(
+      'Encryption is required but no age recipient file is configured',
+    );
+  }
 
   const outDir = resolve(options.outDir);
   mkdirSync(outDir, { recursive: true, mode: 0o700 });
@@ -210,6 +223,9 @@ async function main(): Promise<void> {
       await encryptWithAge(plainPath, encPath, recipient);
     } catch (error) {
       if (existsSync(encPath)) unlinkSync(encPath);
+      if (options.requireEncryption && existsSync(plainPath)) {
+        unlinkSync(plainPath);
+      }
       throw error;
     }
     chmodSync(encPath, 0o600);

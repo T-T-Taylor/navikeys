@@ -33,24 +33,25 @@ test('invoices below the $10 minimum are rejected', async () => {
   }
 });
 
-test('invoice allocation is monotonic and addresses are unique', async () => {
+test('invoice allocation uses unique random subaddress indices', async () => {
   const h = await createHarness();
   try {
     const first = await h.invoices.create(1000);
     const second = await h.invoices.create(1000);
     const third = await h.invoices.create(1000);
-    assert.deepEqual(
-      [first.subaddress_index, second.subaddress_index, third.subaddress_index],
-      [0, 1, 2],
-    );
+    const indices = [
+      first.subaddress_index,
+      second.subaddress_index,
+      third.subaddress_index,
+    ];
+    assert.equal(new Set(indices).size, 3);
+    for (const index of indices) {
+      assert.ok(Number.isInteger(index) && index >= 0 && index <= 0x7fffffff);
+    }
     assert.equal(
       new Set([first.address, second.address, third.address]).size,
       3,
     );
-    const cursor = h.db
-      .prepare("SELECT value FROM settings WHERE key = 'next_subaddress_index'")
-      .get() as { value: string };
-    assert.equal(cursor.value, '3');
     assert.equal(first.issue_next_at, 0);
     assert.equal(first.buffer_bps, 800);
     assert.equal(first.tax_bps, 7.5);
@@ -874,6 +875,38 @@ test('reissue aborts if orphan cleanup cannot be verified', async () => {
     assert.ok(await h.mockVenice.getKey(key.venice_key_id));
 
     h.mockVenice.listKeys = realListKeys;
+    const after = await h.keys.reissue(invoice.id);
+    assert.equal(after.status, 'READY');
+  } finally {
+    h.close();
+  }
+});
+
+test('reissue aborts if current key usage cannot be read', async () => {
+  const h = await createHarness();
+  try {
+    const invoice = await paidInvoice(h);
+    await h.issuer.tick();
+    h.keys.reveal(invoice.id);
+    const key = getApiKeyByInvoice(h.db, invoice.id)!;
+
+    const realGetKey = h.mockVenice.getKey.bind(h.mockVenice);
+    h.mockVenice.getKey = async (id: string) => {
+      if (id === key.venice_key_id) throw new Error('Venice getKey unavailable');
+      return realGetKey(id);
+    };
+    await assert.rejects(
+      () => h.keys.reissue(invoice.id),
+      (error: unknown) =>
+        error instanceof KeyError &&
+        error.statusCode === 502 &&
+        /Could not read old key usage/.test(error.message),
+    );
+    assert.equal(getApiKeyByInvoice(h.db, invoice.id)?.venice_key_id, key.venice_key_id);
+    assert.equal(h.invoices.get(invoice.id)?.reissue_count, 0);
+    assert.ok(await realGetKey(key.venice_key_id));
+
+    h.mockVenice.getKey = realGetKey;
     const after = await h.keys.reissue(invoice.id);
     assert.equal(after.status, 'READY');
   } finally {

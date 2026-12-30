@@ -31,13 +31,22 @@ ProtectKernelTunables=true
 ProtectKernelModules=true
 ProtectControlGroups=true
 RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+# ElectrumX only needs loopback for naviod RPC and the local WebSocket.
+IPAddressDeny=any
+IPAddressAllow=localhost
 RestrictNamespaces=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
 LockPersonality=true
 RemoveIPC=true
+ProtectKernelLogs=true
+ProtectProc=invisible
+SystemCallArchitectures=native
 CapabilityBoundingSet=
 AmbientCapabilities=
 SystemCallFilter=@system-service
 SystemCallErrorNumber=EPERM
+LimitCORE=0
 LimitNOFILE=65535
 
 [Install]

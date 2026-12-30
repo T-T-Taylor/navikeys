@@ -250,6 +250,17 @@ sudo systemctl enable --now nftables
 sudo nft list ruleset
 ```
 
+- [ ] Harden kernel defaults:
+
+```bash
+sudo install -m 644 deploy/90-navikeys-hardening.conf /etc/sysctl.d/90-navikeys-hardening.conf
+sudo sysctl --system
+```
+
+  The systemd units also use `IPAddressDeny=any` with
+  `IPAddressAllow=localhost` so the shop, naviod, and ElectrumX fail closed if
+  a proxy setting is lost instead of leaking the home IP directly.
+
 - [ ] Confirm no public ports are reachable from the internet (the router
   has no port forwards; `ss -lntp` should show only loopback/LAN binds).
 
@@ -420,17 +431,21 @@ sudo install -d -m 750 -o root -g navsvc /etc/navikeys
 sudo install -d -m 700 -o navsvc -g navsvc /var/lib/navikeys
 sudo git clone <your-repo> /opt/navikeys   # or rsync the project excluding data/
 cd /opt/navikeys
+# Build as navsvc, then make the deployed code root-owned and read-only to it.
 sudo chown -R navsvc:navsvc /opt/navikeys
 sudo -u navsvc -H env JOBS=1 npm ci
 sudo -u navsvc -H npm run verify-native
 sudo -u navsvc npm test
 sudo -u navsvc npm run build
+sudo chown -R root:root /opt/navikeys
+sudo chmod -R go-w /opt/navikeys
 ```
 
   `npm ci` is the slowest step on the ProBook's HDD (expect tens of minutes).
   `JOBS=1` keeps native builds from exhausting memory on a 2–4 GB machine.
   Run `npm run verify-native` before continuing; a failed native check means
-  do not deploy that build.
+  do not deploy that build. Do not leave `/opt/navikeys` owned by the service
+  account.
 
   If the repo has no remote yet, copy it with `rsync -a --exclude data
   --exclude .env --exclude '*.db*'`. Never copy the canary wallet, canary DB,
@@ -498,16 +513,22 @@ sudo ls -l /var/backups/navikeys/
 ```
 
   Backups land in `/var/backups/navikeys/` as `navikeys-YYYYMMDD-HHMMSS.db.age`,
-  mode 600, hourly with the newest 168 kept (7 days). Tune retention in the
-  service's `--keep`.
+  mode 600, hourly with the newest 168 kept (7 days). The unit runs with
+  `--require-encryption`, loads only `DB_PATH` plus
+  `/etc/navikeys/backup.env` (not the full production env), and fails closed
+  rather than leaving a plaintext backup if `age` fails.
 - [ ] Copy the `.age` files **off the laptop**. On the ProBook this is a hard
   go-live requirement, not optional: otherwise the only copy of the database
   sits on a 15-year-old HDD. Use whichever no-cost option you already have —
   the admin laptop, a USB drive kept elsewhere, or an offsite host over Tor
   (for example `rclone` through `HTTPS_PROXY=http://127.0.0.1:8118`, or a
-  second machine you control). The files are tiny (~120 KB); copy them after
-  each backup or at least daily. Test that you can decrypt a backup on an
-  offline machine that has `backup-key.txt`:
+  second machine you control). The files are tiny (~180 KB); automate a pull
+  at least hourly and alert on staleness. The admin laptop should pull the
+  newest `.age` file into `/home/ttayl/navikeys-admin/offsite-backups/` and
+  keep the offline copies of `backup-key.txt`, `wallet-backup.json`,
+  `prod-secrets.env`, monitor tokens, and both Tor hidden-service keys
+  separate from the laptop. Test that you can decrypt a backup on an offline
+  machine that has `backup-key.txt`:
 
 ```bash
 age -d -i backup-key.txt navikeys-YYYYMMDD-HHMMSS.db.age > /tmp/restore-test.db
@@ -518,8 +539,10 @@ sqlite3 /tmp/restore-test.db 'PRAGMA integrity_check; SELECT COUNT(*) FROM invoi
   `DB_PATH` owned by `navsvc` (mode 600), make sure `MASTER_KEY` in
   `/etc/navikeys/navikeys.env` matches the backup, and start the service.
   The derived audit-wallet database (`navio-wallet.db`) is rebuildable from
-  `NAVIO_AUDIT_KEY` + `NAVIO_CREATION_HEIGHT`; allow it to rescan. Never
-  delete the shop DB while invoices are open.
+  `NAVIO_AUDIT_KEY` + `NAVIO_CREATION_HEIGHT`; allow it to rescan. New
+  invoices use random 31-bit subaddress indices, so restoring an older DB
+  cannot reuse an index from a lost invoice and miscredit its old on-chain
+  outputs. Never delete the shop DB while invoices are open.
 - [ ] Also back up (encrypted, offline) the `.onion` private keys if you want
   to keep the same addresses after a disk loss: `/var/lib/tor/navikeys/` and
   `/var/lib/tor/navikeys-admin-ssh/`. Do not restore the admin onion's
@@ -543,7 +566,8 @@ sudo journalctl -u navikeys-healthcheck -n 20
 ```
 
   Every 5 minutes it requests `/` to warm the quote, checks `/healthz` and
-  disk usage (<90% default), and pings the heartbeat through Tor. If the
+  disk usage on `/` and `/var` (<90% default), flags a pending
+  `/var/run/reboot-required`, and pings the heartbeat through Tor. If the
   laptop, Tor, or the shop is down, the missed ping alerts you. A failed ping
   goes to `<url>/fail`.
 - [ ] Watch `/var/run/reboot-required`, battery condition, and disk space
@@ -596,12 +620,14 @@ sudo journalctl -u smartd -n 20
   reboot, unlock with `cryptroot-unlock`, confirm services come back and
   `/healthz` is 200. A power loss behaves the same way once the battery is
   exhausted.
-- **App upgrade:** pull/build as `navsvc`, run tests, `systemctl restart
-  navikeys`; back up the DB first if the release changes the schema. Read the
-  release notes for migrations. Upgrading from navikeys 0.1.0 to the
-  `navio-sdk` 0.6.0 build migrates `navio-wallet.db` on first open (schema
-  upgrade, new tables, `secure_delete`); back up both SQLite databases first
-  and verify `/healthz`, chain sync, and existing invoices afterward.
+- **App upgrade:** build in a staging directory as `navsvc`, run tests, then
+  install the new tree root-owned (`chown -R root:root /opt/navikeys`), back
+  up the DB first if the release changes the schema, and
+  `systemctl restart navikeys`. Read the release notes for migrations.
+  Upgrading from navikeys 0.1.0 to the `navio-sdk` 0.6.0 build migrates
+  `navio-wallet.db` on first open (schema upgrade, new tables,
+  `secure_delete`); back up both SQLite databases first and verify `/healthz`,
+  chain sync, and existing invoices afterward.
 - **Tor or ElectrumX down:** the shop returns 503 when not ready; invoices
   already paid are reconciled from chain data when RPC returns. Do not bypass
   Tor to "fix" price fetches unless you consciously accept the IP leak.

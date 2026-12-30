@@ -529,9 +529,12 @@ encrypt it with age (`BACKUP_AGE_RECIPIENT_FILE` / `--age-recipient-file`):
 npm run backup-db -- --out-dir /var/backups/navikeys --keep 168
 ```
 
+Add `--require-encryption` to fail closed unless the backup is age-encrypted.
 `deploy/navikeys-backup.service` and `.timer` run it hourly with 7 days of
-local retention; copy the encrypted backups off the machine as well — see
-[`deploy/README.md`](deploy/README.md) for age key handling and restore drills.
+local retention, `--require-encryption`, and without loading the full
+production environment; copy the encrypted backups off the machine as well —
+see [`deploy/README.md`](deploy/README.md) for age key handling and restore
+drills.
 
 If you lose `MASTER_KEY`, unrevealed secrets cannot be decrypted. If you lose the
 database, you lose the invoice/key mapping. The Navio wallet database is

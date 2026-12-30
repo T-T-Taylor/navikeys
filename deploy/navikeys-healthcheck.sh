@@ -28,6 +28,15 @@ usage=$(df -P / | awk 'NR==2 {gsub("%", "", $5); print $5}')
 if [ -n "${usage:-}" ] && [ "$usage" -ge "${MAX_DISK_PERCENT:-90}" ]; then
   healthy=0
 fi
+# /var is a separate volume and holds the database and backups.
+usage=$(df -P /var | awk 'NR==2 {gsub("%", "", $5); print $5}')
+if [ -n "${usage:-}" ] && [ "$usage" -ge "${MAX_DISK_PERCENT:-90}" ]; then
+  healthy=0
+fi
+if [ -e /var/run/reboot-required ]; then
+  echo "reboot required after a system update" >&2
+  healthy=0
+fi
 
 if [ -n "${HEALTHCHECK_PING_URL:-}" ]; then
   if [ "$healthy" -eq 1 ]; then

@@ -75,7 +75,7 @@ test('database backup is consistent, self-contained, and pruned', async () => {
     writeFileSync(recipient, 'age1testrecipient\n');
     await new Promise((resolve) => setTimeout(resolve, 1100));
     const third = runBackup(
-      ['--db', source, '--out-dir', outDir, '--keep', '2'],
+      ['--db', source, '--out-dir', outDir, '--keep', '2', '--require-encryption'],
       {
         PATH: `${fakeBin}:${process.env.PATH ?? ''}`,
         BACKUP_AGE_RECIPIENT_FILE: recipient,
@@ -123,6 +123,62 @@ test('backup fails before writing if the age recipient is missing', async () => 
       }
     })();
     assert.deepEqual(entries, []);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('require-encryption rejects plaintext backups and fails closed', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'navikeys-backup-'));
+  try {
+    const source = join(dir, 'navikeys.db');
+    const outDir = join(dir, 'backups');
+    const db = openDb(source);
+    db.close();
+
+    const noRecipient = runBackup([
+      '--db',
+      source,
+      '--out-dir',
+      outDir,
+      '--require-encryption',
+    ], { BACKUP_AGE_RECIPIENT_FILE: '' });
+    assert.notEqual(noRecipient.status, 0);
+    assert.match(noRecipient.stderr, /Encryption is required/);
+    const noRecipientEntries = (() => {
+      try {
+        return readdirSync(outDir);
+      } catch {
+        return [];
+      }
+    })();
+    assert.deepEqual(noRecipientEntries, []);
+
+    const fakeBin = join(dir, 'bin');
+    const recipient = join(dir, 'recipient.txt');
+    mkdirSync(fakeBin);
+    writeFileSync(
+      join(fakeBin, 'age'),
+      ['#!/bin/sh', 'echo "age failed" >&2', 'exit 1', ''].join('\n'),
+    );
+    chmodSync(join(fakeBin, 'age'), 0o755);
+    writeFileSync(recipient, 'age1testrecipient\n');
+    const failed = runBackup(
+      ['--db', source, '--out-dir', outDir, '--require-encryption'],
+      {
+        PATH: `${fakeBin}:${process.env.PATH ?? ''}`,
+        BACKUP_AGE_RECIPIENT_FILE: recipient,
+      },
+    );
+    assert.notEqual(failed.status, 0);
+    const failedEntries = (() => {
+      try {
+        return readdirSync(outDir);
+      } catch {
+        return [];
+      }
+    })();
+    assert.deepEqual(failedEntries, []);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
